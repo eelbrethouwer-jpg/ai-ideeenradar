@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 SCHEMA = 2
 KINDS = ("project", "release", "model", "paper", "article", "discussion")
-GITHUB_REPO = re.compile(r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$")
+GITHUB_REPO = re.compile(r"^https://(?i:(?:www\.)?github\.com)/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$")
 SAFE_URL = re.compile(r"^https://[A-Za-z0-9.-]+(?:/[^\s<>\"']*)?$")
 CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
@@ -36,8 +36,10 @@ def canonical_key(url: str) -> str:
         return f"github:{match.group(1).lower()}/{match.group(2).lower()}"
     path, _, rest = url.partition("#")[0].partition("?")
     params = sorted(p for p in rest.split("&") if p and not TRACKING.match(p.split("=", 1)[0]))
-    base = path.rstrip("/").lower() + ("?" + "&".join(params) if params else "")  # alleen het pad is hoofdletterongevoelig
-    return "url:" + re.sub(r"^https://(www\.)?", "", base)
+    host, _, tail = re.sub(r"^https://(www\.)?", "", path).partition("/")
+    # Alleen de hostnaam is hoofdletterongevoelig; een pad (bijv. release-tags `v1-RC` en `v1-rc`) en parameters behouden hun hoofdletters.
+    base = host.lower() + ("/" + tail.rstrip("/") if tail.rstrip("/") else "") + ("?" + "&".join(params) if params else "")
+    return "url:" + base
 
 
 def parse_date(value: object) -> str | None:

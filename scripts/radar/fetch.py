@@ -17,13 +17,16 @@ class FetchError(Exception):
 
 
 class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
+    """Alleen omleidingen binnen dezelfde host. Zo kan een Authorization-header (alleen voor api.github.com) nooit naar een andere host meegaan."""
+
     def __init__(self, allowed: frozenset[str]):
         self.allowed = allowed
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D401
-        host = urllib.parse.urlsplit(newurl).hostname or ""
-        if urllib.parse.urlsplit(newurl).scheme != "https" or host not in self.allowed:
-            raise FetchError(f"omleiding naar niet-toegestane host: {host}")
+        target = urllib.parse.urlsplit(newurl)
+        origin = urllib.parse.urlsplit(req.full_url).hostname
+        if target.scheme != "https" or target.hostname != origin or origin not in self.allowed:
+            raise FetchError(f"omleiding naar andere host geweigerd: {target.hostname}")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
