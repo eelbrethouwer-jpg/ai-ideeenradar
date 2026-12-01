@@ -181,6 +181,8 @@ def main() -> None:
     args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     counts = ", ".join(f"{category}={count}" for category, count in result["coverage"].items())
     print(f"Collected {len(result['projects'])} public project candidates ({counts})")
+    for item in result["projects"]:
+        print(f"  {item['category']}: {item['name']}")
 
 
 if __name__ == "__main__":
