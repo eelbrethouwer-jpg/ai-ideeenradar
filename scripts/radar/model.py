@@ -25,12 +25,18 @@ def safe_url(url: object) -> str | None:
     return url if SAFE_URL.fullmatch(url) and len(url) <= 500 else None
 
 
+TRACKING = re.compile(r"^(utm_.*|fbclid|gclid|mc_(cid|eid)|ref|ref_src|source|igshid|yclid|_hsenc|_hsmi)$", re.I)
+
+
 def canonical_key(url: str) -> str:
-    """Eén sleutel per project: GitHub-repo's hoofdletterongevoelig; overige URL's zonder fragment en query-tracking."""
+    """Eén sleutel per project: GitHub-repo's hoofdletterongevoelig; overige URL's zonder fragment en zonder bekende tracking-parameters.
+    Parameters die de pagina identificeren (bijv. `id` bij Hacker News) blijven bewaard, anders vallen verschillende pagina's samen."""
     match = GITHUB_REPO.match(url)
     if match:
         return f"github:{match.group(1).lower()}/{match.group(2).lower()}"
-    base = re.sub(r"[?#].*$", "", url).rstrip("/").lower()
+    path, _, rest = url.partition("#")[0].partition("?")
+    params = sorted(p for p in rest.split("&") if p and not TRACKING.match(p.split("=", 1)[0]))
+    base = path.rstrip("/").lower() + ("?" + "&".join(params) if params else "")  # alleen het pad is hoofdletterongevoelig
     return "url:" + re.sub(r"^https://(www\.)?", "", base)
 
 
