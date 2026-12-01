@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "note": "Eigen projecten van de eigenaar. Alleen trefwoorden voor een eerste, controleerbare relevantiecheck; technische integratieclaims worden pas gedaan na lezing van de actuele repository of documentatie.",
+  "projects": [
+    {"id": "homehub", "label": "HomeHub", "repo": "eelbrethouwer-jpg/HomeHub", "keywords": ["dashboard", "home assistant", "monitoring", "self-hosted", "tailscale", "homelab", "pwa"]},
+    {"id": "energiehuis", "label": "Energiehuis", "repo": "eelbrethouwer-jpg/energiehuis_card", "keywords": ["energy", "solar", "battery", "dynamic", "ev charging", "tariff", "heat pump"]},
+    {"id": "bbq", "label": "BBQ Planner", "repo": "eelbrethouwer-jpg/bbq_planner_card", "keywords": ["meater", "bbq", "kamado", "cooking", "recipe", "thermometer", "smoker"]},
+    {"id": "douglas", "label": "Douglas Designer", "repo": "eelbrethouwer-jpg/Douglas-designer", "keywords": ["cad", "parametric", "cut list", "woodworking", "3d", "openscad", "cadquery"]},
+    {"id": "neonplan", "label": "NeonPlan 3D", "repo": "", "keywords": ["floor plan", "3d", "home design", "photo to 3d", "three.js"]},
+    {"id": "bouw", "label": "Bouw Designer", "repo": "", "keywords": ["building", "construction", "material calculator", "cad", "bim"]},
+    {"id": "familie", "label": "Family Organizer", "repo": "eelbrethouwer-jpg/Familie-Planner", "keywords": ["calendar", "family", "shopping list", "tasks", "planner", "chores"]},
+    {"id": "radar", "label": "AI Ideeënradar", "repo": "eelbrethouwer-jpg/ai-ideeenradar", "keywords": ["feed", "rss", "discovery", "recommendation", "trend"]}
+  ]
+}

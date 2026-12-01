@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "note": "Alleen officiële API's of publieke feeds. Elke host moet in allowed_hosts staan; de ophaalcode weigert alle andere. Reddit staat bewust uit (API vraagt OAuth en strenge voorwaarden).",
+  "allowed_hosts": ["api.github.com", "raw.githubusercontent.com", "hn.algolia.com", "huggingface.co", "export.arxiv.org", "www.home-assistant.io", "github.blog", "openai.com", "www.anthropic.com", "blog.google"],
+  "sources": [
+    {"id": "github-search", "type": "github_search", "enabled": true, "max_per_query": 15},
+    {"id": "github-releases", "type": "github_releases", "enabled": true, "max_repos": 40},
+    {"id": "hacs", "type": "hacs_new", "enabled": true, "url": "https://raw.githubusercontent.com/hacs/default/master/integration", "max_new": 20},
+    {"id": "hackernews", "type": "hn", "enabled": true, "min_points": 30, "max_items": 20},
+    {"id": "huggingface", "type": "hf_models", "enabled": true, "max_items": 15},
+    {"id": "arxiv", "type": "arxiv", "enabled": true, "query": "cat:cs.AI OR cat:cs.LG", "max_items": 10},
+    {"id": "ha-blog", "type": "feed", "enabled": true, "url": "https://www.home-assistant.io/atom.xml", "label": "Home Assistant blog", "category": "homeassistant"},
+    {"id": "github-blog", "type": "feed", "enabled": true, "url": "https://github.blog/feed/", "label": "GitHub Blog", "category": "ai"},
+    {"id": "reddit", "type": "reddit", "enabled": false, "note": "Uit: voorwaarden/OAuth; kan later met akkoord."}
+  ]
+}
