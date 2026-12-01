@@ -1,0 +1,17 @@
+name: CI
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Python-tests
+        run: python3 -m unittest discover -s tests -v
+      - name: JavaScript-syntaxis en datavorm
+        run: |
+          node --check site/app.js
+          python3 -c "import json; d=json.load(open('site/data/projects.json')); assert isinstance(d.get('projects'), list)"
