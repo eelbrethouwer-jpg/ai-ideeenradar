@@ -1,0 +1,125 @@
+// Persoonlijke staat van de eigenaar: alleen in deze browser (localStorage), nooit naar een server of de repository.
+// Alles wat wordt gelezen of geïmporteerd wordt gevalideerd; kapotte of vreemde gegevens worden genegeerd, nooit uitgevoerd.
+
+export const KEY = 'ideeenradar.personal.v1';
+export const STATUSES = ['nieuw', 'interessant', 'bewaard', 'onderzoek', 'voorstel', 'ontwikkeling', 'gerealiseerd', 'afgewezen'];
+export const STATUS_LABELS = { nieuw: 'Nieuw ontdekt', interessant: 'Interessant', bewaard: 'Bewaard', onderzoek: 'In onderzoek', voorstel: 'Projectvoorstel', ontwikkeling: 'In ontwikkeling', gerealiseerd: 'Gerealiseerd', afgewezen: 'Afgewezen' };
+export const FEEDBACK = ['meer', 'minder', 'niet_relevant', 'al_bekend', 'voor_project'];
+export const FEEDBACK_LABELS = { meer: 'Meer hiervan', minder: 'Minder hiervan', niet_relevant: 'Niet relevant', al_bekend: 'Al bekend', voor_project: 'Interessant voor een project' };
+const MAX_NOTE = 4000;
+const MAX_ITEMS = 2000;
+const ID = /^[a-z0-9:_./@+#-]{1,200}$/i;
+const CATEGORY_ID = /^[a-z0-9_-]{1,40}$/;
+
+export const emptyState = () => ({
+  version: 1,
+  profile: { categories: {}, custom: [], blocked: [] },
+  feedback: {},
+  backlog: {},
+  follows: [],
+  settings: { theme: 'auto', homehubUrl: '', lastVisit: null, previousVisit: null },
+});
+
+const isObj = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+const text = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').slice(0, max) : '');
+const num = (v, lo, hi, d) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+
+/** Alleen http(s)-adressen zonder inloggegevens; anders ''. Voor de optionele terugknop naar HomeHub. */
+export function safeHomeHubUrl(value) {
+  try {
+    const u = new URL(String(value));
+    if ((u.protocol !== 'https:' && u.protocol !== 'http:') || u.username || u.password) return '';
+    return u.href.slice(0, 300);
+  } catch { return ''; }
+}
+
+/** Zet willekeurige invoer om in een geldige staat (onbekende velden vervallen). Nooit een uitzondering. */
+export function normalize(raw) {
+  const s = emptyState();
+  if (!isObj(raw)) return s;
+  const p = isObj(raw.profile) ? raw.profile : {};
+  if (isObj(p.categories)) {
+    for (const [id, c] of Object.entries(p.categories).slice(0, 50)) {
+      if (!CATEGORY_ID.test(id) || !isObj(c)) continue;
+      s.profile.categories[id] = { enabled: c.enabled !== false, priority: Math.round(num(c.priority, 0, 3, 1)), keywords: (Array.isArray(c.keywords) ? c.keywords : []).map((k) => text(k, 40).toLowerCase().trim()).filter(Boolean).slice(0, 20) };
+    }
+  }
+  if (Array.isArray(p.custom)) {
+    for (const c of p.custom.slice(0, 20)) {
+      if (!isObj(c) || !CATEGORY_ID.test(String(c.id))) continue;
+      s.profile.custom.push({ id: c.id, label: text(c.label, 60) || c.id, keywords: (Array.isArray(c.keywords) ? c.keywords : []).map((k) => text(k, 40).toLowerCase().trim()).filter(Boolean).slice(0, 20) });
+    }
+  }
+  if (Array.isArray(p.blocked)) s.profile.blocked = [...new Set(p.blocked.map((k) => text(k, 40).toLowerCase().trim()).filter(Boolean))].slice(0, 50);
+  if (isObj(raw.feedback)) {
+    for (const [id, f] of Object.entries(raw.feedback).slice(0, MAX_ITEMS)) {
+      if (ID.test(id) && isObj(f) && FEEDBACK.includes(f.value)) s.feedback[id] = { value: f.value, at: text(f.at, 30), project: text(f.project, 40), categories: (Array.isArray(f.categories) ? f.categories : []).filter((c) => CATEGORY_ID.test(String(c))).slice(0, 8), source: text(f.source, 40) };
+    }
+  }
+  if (isObj(raw.backlog)) {
+    for (const [id, b] of Object.entries(raw.backlog).slice(0, MAX_ITEMS)) {
+      if (!ID.test(id) || !isObj(b)) continue;
+      const snap = isObj(b.snapshot) ? b.snapshot : {};
+      s.backlog[id] = {
+        status: STATUSES.includes(b.status) ? b.status : 'nieuw',
+        favorite: b.favorite === true,
+        priority: Math.round(num(b.priority, 0, 3, 0)),
+        rating: Math.round(num(b.rating, 0, 5, 0)),
+        notes: text(b.notes, MAX_NOTE),
+        tags: (Array.isArray(b.tags) ? b.tags : []).map((t) => text(t, 30).toLowerCase().trim()).filter(Boolean).slice(0, 12),
+        projects: (Array.isArray(b.projects) ? b.projects : []).map((t) => text(t, 40)).filter(Boolean).slice(0, 8),
+        history: (Array.isArray(b.history) ? b.history : []).filter(isObj).slice(-50).map((h) => ({ at: text(h.at, 30), status: STATUSES.includes(h.status) ? h.status : null, rating: Math.round(num(h.rating, 0, 5, 0)), note: text(h.note, 200) })),
+        snapshot: { title: text(snap.title, 140), url: /^https:\/\/[^\s]{1,400}$/.test(snap.url || '') ? snap.url : '', summary: text(snap.summary, 320), kind: text(snap.kind, 20) },
+        compare: b.compare === true,
+      };
+    }
+  }
+  if (Array.isArray(raw.follows)) s.follows = [...new Set(raw.follows.filter((r) => typeof r === 'string' && /^[A-Za-z0-9_.-]{1,60}\/[A-Za-z0-9_.-]{1,100}$/.test(r)).map((r) => r.toLowerCase()))].slice(0, 30);
+  const st = isObj(raw.settings) ? raw.settings : {};
+  s.settings = { theme: ['auto', 'light', 'dark'].includes(st.theme) ? st.theme : 'auto', homehubUrl: safeHomeHubUrl(st.homehubUrl), lastVisit: text(st.lastVisit, 30) || null, previousVisit: text(st.previousVisit, 30) || null };
+  return s;
+}
+
+/** Opslag met try/catch: werkt ook als localStorage ontbreekt (privévenster) — dan blijft de staat alleen in het geheugen. */
+export function createStore(storage = (() => { try { return globalThis.localStorage; } catch { return null; } })()) {
+  let state = emptyState();
+  let persisted = true;
+  let corrupt = false;
+  try {
+    const raw = storage?.getItem(KEY);
+    if (raw) state = normalize(JSON.parse(raw));
+  } catch { corrupt = true; }
+  if (!storage) persisted = false;
+  const subs = new Set();
+  const save = () => {
+    try { storage?.setItem(KEY, JSON.stringify(state)); persisted = !!storage; } catch { persisted = false; }
+    for (const f of subs) f(state);
+  };
+  return {
+    get: () => state,
+    isPersisted: () => persisted,
+    wasCorrupt: () => corrupt,
+    subscribe: (f) => { subs.add(f); return () => subs.delete(f); },
+    update(fn) { const next = structuredClone(state); fn(next); state = normalize(next); save(); },
+    replace(raw) { state = normalize(raw); save(); },
+    exportJson: () => JSON.stringify({ format: 'ideeenradar-persoonlijk', ...state }, null, 2),
+  };
+}
+
+/** Import: strikt formaat, maximaal 1 MB; geeft {ok, state|error}. Er wordt niets uitgevoerd of opgehaald. */
+export function parseImport(textValue) {
+  if (typeof textValue !== 'string' || textValue.length > 1_000_000) return { ok: false, error: 'Bestand te groot of geen tekst.' };
+  let raw;
+  try { raw = JSON.parse(textValue); } catch { return { ok: false, error: 'Geen geldige JSON.' }; }
+  if (!isObj(raw) || raw.format !== 'ideeenradar-persoonlijk' || raw.version !== 1) return { ok: false, error: 'Onbekend formaat of versie.' };
+  return { ok: true, state: normalize(raw) };
+}
+
+/** Zet de status van een idee en bewaart de historie van eerdere beoordelingen. */
+export function setStatus(state, item, status, now) {
+  const b = state.backlog[item.id] ?? { status: 'nieuw', favorite: false, priority: 0, rating: 0, notes: '', tags: [], projects: [], history: [], snapshot: {}, compare: false };
+  if (b.status !== status) b.history = [...(b.history ?? []), { at: now, status, rating: b.rating, note: '' }];
+  b.status = status;
+  b.snapshot = { title: item.title, url: item.url, summary: item.summary, kind: item.kind };
+  state.backlog[item.id] = b;
+}

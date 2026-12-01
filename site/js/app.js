@@ -1,0 +1,297 @@
+import { h, link } from './dom.js';
+import { createStore, parseImport, setStatus, STATUSES, STATUS_LABELS, FEEDBACK, FEEDBACK_LABELS, safeHomeHubUrl } from './store.js';
+import { loadData } from './data.js';
+import { rankItems, personalScore, buildBriefing, learnedWeights } from './rank.js';
+import { buildPrompt, PROMPT_KINDS, issueUrl, describeItem } from './prompts.js';
+import { formatDate, formatDateTime, age, KIND_LABELS, num } from './format.js';
+import { checkReleases } from './releases.js';
+
+const store = createStore();
+const ROUTES = [['vandaag', 'Vandaag'], ['ontdekken', 'Ontdekken'], ['ideeen', 'Mijn ideeën'], ['projecten', 'Projecten'], ['volgen', 'Volgen'], ['instellingen', 'Instellingen']];
+const ui = { query: '', category: 'alle', kind: 'alle', onlyNew: false, sort: 'relevantie', shown: 30, status: 'alle', compare: [], open: new Set(), releases: null, releaseBusy: false, notice: '' };
+let data = { items: [], categories: [], projects: [], sources: [], generatedAt: null, stale: true, legacy: false, error: null };
+const $ = (id) => document.getElementById(id);
+const nowIso = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+const route = () => { const r = (location.hash || '#/vandaag').replace('#/', ''); return ROUTES.some(([id]) => id === r) ? r : 'vandaag'; };
+
+function categoryLabel(id) { return data.categories.find((c) => c.id === id)?.label ?? store.get().profile.custom.find((c) => c.id === id)?.label ?? id; }
+function projectLabel(id) { return data.projects.find((p) => p.id === id)?.label ?? id; }
+const byId = (id) => data.items.find((i) => i.id === id);
+
+// ---------- thema ----------
+function applyTheme() {
+  const t = store.get().settings.theme;
+  if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+}
+
+// ---------- kaart ----------
+function scoreBar(r) {
+  const open = ui.open.has('score:' + r.item.id);
+  const bar = h('button', { class: 'score', attrs: { type: 'button', 'aria-expanded': open, 'aria-label': `Relevantie ${r.total} van 100. Toon waarom.` }, on: { click: () => { toggle('score:' + r.item.id); } } },
+    h('span', { class: 'score-track' }, (() => { const s = h('span', { class: 'score-fill' }); s.style.setProperty('--w', `${r.total}%`); return s; })()), h('span', { class: 'score-num', text: String(Math.round(r.total)) }));
+  const why = open ? h('ul', { class: 'why', attrs: { 'aria-label': 'Waarom zie ik dit?' } }, ...r.parts.map((p) => h('li', {}, h('strong', { class: p.points < 0 ? 'neg' : 'pos', text: `${p.points > 0 ? '+' : ''}${p.points}` }), ` ${p.why}`))) : null;
+  return h('div', { class: 'score-wrap' }, bar, why);
+}
+
+function analysis(item) {
+  const d = describeItem(item);
+  return h('details', { class: 'analysis', attrs: { open: ui.open.has('an:' + item.id) }, on: { toggle: (e) => { e.target.open ? ui.open.add('an:' + item.id) : ui.open.delete('an:' + item.id); } } },
+    h('summary', { text: 'Analyse en bronnen' }),
+    h('div', { class: 'cols' },
+      h('div', {}, h('h4', { text: 'Geverifieerde feiten (uit de bron)' }), h('ul', { class: 'plain' }, ...d.facts.map((f) => h('li', { text: f.replace(/^- /, '') })))),
+      h('div', {}, h('h4', { text: 'Schattingen van de radar' }), d.estimates.length ? h('ul', { class: 'plain' }, ...d.estimates.map((f) => h('li', { text: f.replace(/^- /, '') }))) : h('p', { class: 'hint', text: 'Geen schattingen mogelijk.' }),
+        h('p', { class: 'hint', text: 'Schattingen zijn regelgebaseerd en niet gecontroleerd; er is geen AI gebruikt.' }))),
+    item.relevant_for.length ? h('div', {}, h('h4', { text: 'Mogelijk relevant voor je projecten (schatting)' }), h('ul', { class: 'plain' }, ...item.relevant_for.map((r) => h('li', { text: `${projectLabel(r.id)}: ${r.evidence}` })))) : null,
+    h('h4', { text: 'Bronnen' }), h('ul', { class: 'plain' }, ...item.sources.map((s) => h('li', {}, link(s.label, s.url), ` · opgehaald ${formatDate(s.fetched_at)}`))));
+}
+
+function actions(item) {
+  const st = store.get(); const bl = st.backlog[item.id]; const fb = st.feedback[item.id];
+  const feedbackBtns = FEEDBACK.map((f) => h('button', { class: 'chip' + (fb?.value === f ? ' on' : ''), text: FEEDBACK_LABELS[f], attrs: { type: 'button', 'aria-pressed': fb?.value === f }, on: { click: () => giveFeedback(item, f) } }));
+  const statusSel = h('select', { attrs: { 'aria-label': 'Status in je backlog' }, on: { change: (e) => { store.update((s) => setStatus(s, item, e.target.value, nowIso())); } } },
+    h('option', { text: 'Niet bewaard', attrs: { value: '', selected: !bl } }), ...STATUSES.map((s) => h('option', { text: STATUS_LABELS[s], attrs: { value: s, selected: bl?.status === s } })));
+  statusSel.addEventListener('change', (e) => { if (!e.target.value) store.update((s) => { delete s.backlog[item.id]; }); });
+  const fav = h('button', { class: 'chip' + (bl?.favorite ? ' on' : ''), text: bl?.favorite ? '★ Favoriet' : '☆ Favoriet', attrs: { type: 'button', 'aria-pressed': !!bl?.favorite }, on: { click: () => store.update((s) => { setStatus(s, item, s.backlog[item.id]?.status ?? 'bewaard', nowIso()); s.backlog[item.id].favorite = !s.backlog[item.id].favorite; }) } });
+  const cmp = h('button', { class: 'chip' + (ui.compare.includes(item.id) ? ' on' : ''), text: 'Vergelijk', attrs: { type: 'button', 'aria-pressed': ui.compare.includes(item.id) }, on: { click: () => { ui.compare = ui.compare.includes(item.id) ? ui.compare.filter((x) => x !== item.id) : [...ui.compare, item.id].slice(-3); render(); } } });
+  return h('details', { class: 'actions', attrs: { open: ui.open.has('ac:' + item.id) }, on: { toggle: (e) => { e.target.open ? ui.open.add('ac:' + item.id) : ui.open.delete('ac:' + item.id); } } },
+    h('summary', { text: 'Beoordelen en uitwerken' }),
+    h('p', { class: 'hint', text: 'Jouw feedback verandert de volgorde van toekomstige aanbevelingen (alleen op dit apparaat).' }),
+    h('div', { class: 'chips' }, ...feedbackBtns),
+    h('div', { class: 'row' }, h('label', {}, 'Status ', statusSel), fav, cmp),
+    prompts(item));
+}
+
+function prompts(item) {
+  const projects = data.projects.length ? data.projects : [{ id: 'homehub', label: 'HomeHub' }];
+  const sel = h('select', { attrs: { 'aria-label': 'Doelproject' } }, h('option', { text: '(geen specifiek project)', attrs: { value: '' } }), ...projects.map((p) => h('option', { text: p.label, attrs: { value: p.label } })));
+  const kind = h('select', { attrs: { 'aria-label': 'Soort tekst' } }, ...Object.entries(PROMPT_KINDS).map(([k, l]) => h('option', { text: l, attrs: { value: k } })));
+  const out = h('textarea', { class: 'prompt', attrs: { readonly: true, rows: 8, 'aria-label': 'Gegenereerde tekst' } });
+  const make = () => { out.value = buildPrompt(kind.value, item, { project: sel.value, notes: store.get().backlog[item.id]?.notes ?? '' }); };
+  const copyBtn = h('button', { class: 'btn', text: 'Kopieer', attrs: { type: 'button' }, on: { click: async () => { make(); try { await navigator.clipboard.writeText(out.value); ui.notice = 'Gekopieerd naar het klembord.'; } catch { out.select(); ui.notice = 'Selecteer de tekst en kopieer die zelf.'; } announce(ui.notice); } } });
+  const issueLink = h('a', { class: 'btn', text: 'Concept-issue openen op GitHub', attrs: { href: '#', target: '_blank', rel: 'noopener noreferrer', hidden: true } });
+  const repos = { HomeHub: 'eelbrethouwer-jpg/HomeHub', Energiehuis: 'eelbrethouwer-jpg/energiehuis_card', 'BBQ Planner': 'eelbrethouwer-jpg/bbq_planner_card', 'Douglas Designer': 'eelbrethouwer-jpg/Douglas-designer', 'Family Organizer': 'eelbrethouwer-jpg/Familie-Planner', 'AI Ideeënradar': 'eelbrethouwer-jpg/ai-ideeenradar' };
+  const refresh = () => {
+    make();
+    const repo = repos[sel.value];
+    if (kind.value === 'issue' && repo) { issueLink.href = issueUrl(repo, `${item.title} onderzoeken`, out.value); issueLink.hidden = false; } else issueLink.hidden = true;
+  };
+  sel.addEventListener('change', refresh); kind.addEventListener('change', refresh); refresh();
+  return h('div', { class: 'maker' }, h('h4', { text: 'Van idee naar realisatie' }),
+    h('p', { class: 'hint', text: 'De tekst wordt hier gemaakt en alleen door jou gekopieerd. Er wordt niets automatisch verstuurd of aangemaakt. Een GitHub-issue is openbaar in een openbare repository: voeg geen persoonlijke of werkgegevens toe.' }),
+    h('div', { class: 'row' }, h('label', {}, 'Project ', sel), h('label', {}, 'Tekst ', kind)), out, h('div', { class: 'row' }, copyBtn, issueLink));
+}
+
+function card(r, { compact = false } = {}) {
+  const item = r.item; const bl = store.get().backlog[item.id];
+  const dates = [`Gepubliceerd ${formatDate(item.published_at)}`, `laatste activiteit ${formatDate(item.updated_at)}`, `ontdekt ${formatDate(item.discovered_at)}`].join(' · ');
+  return h('article', { class: 'card', data: { id: item.id } },
+    h('div', { class: 'card-top' }, h('span', { class: 'kind', text: KIND_LABELS[item.kind] }),
+      ...item.categories.slice(0, 2).map((c) => h('span', { class: 'cat', text: categoryLabel(c) })),
+      ...item.flags.includes('nieuw') ? [h('span', { class: 'flag', text: 'Nieuw' })] : [], ...item.flags.includes('verlaten') ? [h('span', { class: 'flag warn', text: 'Mogelijk verlaten' })] : [],
+      bl ? h('span', { class: 'flag ok', text: STATUS_LABELS[bl.status] }) : null),
+    h('h3', {}, link(item.title, item.url)),
+    h('p', { class: 'summary', text: item.summary }),
+    h('p', { class: 'meta', text: dates }), scoreBar(r),
+    compact ? null : analysis(item), compact ? null : actions(item));
+}
+
+// ---------- weergaven ----------
+function section(title, rows, note) {
+  if (!rows.length) return null;
+  return h('section', { class: 'block', attrs: { 'aria-label': title } }, h('h2', { text: title }), note ? h('p', { class: 'hint', text: note }) : null, h('div', { class: 'list' }, ...rows));
+}
+function savedRow(b) { return h('article', { class: 'card compact' }, h('h3', {}, b.snapshot.url ? link(b.snapshot.title || b.id, b.snapshot.url) : h('span', { text: b.snapshot.title || b.id })), h('p', { class: 'meta', text: `${STATUS_LABELS[b.status]}${b.favorite ? ' · ★' : ''}${b.notes ? ' · notitie aanwezig' : ''}` })); }
+
+function banner() {
+  const msgs = [];
+  if (data.error) msgs.push(['warn', data.error]);
+  else if (data.legacy) msgs.push(['info', 'De vernieuwde verzameling heeft nog niet gedraaid; dit is de eenvoudige lijst van vorige keer.']);
+  if (!data.error && data.stale) msgs.push(['warn', `Gegevens zijn verouderd (laatste momentopname: ${data.generatedAt ? formatDateTime(data.generatedAt) : 'onbekend'}).`]);
+  const failed = data.sources.filter((s) => s.ok === false);
+  if (failed.length) msgs.push(['info', `Niet alle bronnen leverden: ${failed.map((s) => s.id).join(', ')}. De rest is wel bijgewerkt.`]);
+  if (!store.isPersisted()) msgs.push(['warn', 'Je keuzes kunnen in deze browser niet worden bewaard (privémodus?). Exporteer ze via Instellingen.']);
+  if (store.wasCorrupt()) msgs.push(['warn', 'Eerder bewaarde persoonlijke gegevens waren onleesbaar en zijn genegeerd.']);
+  return msgs.length ? h('div', { class: 'banners', attrs: { role: 'status' } }, ...msgs.map(([k, t]) => h('p', { class: 'banner ' + k, text: t }))) : null;
+}
+
+function viewVandaag() {
+  const st = store.get(); const b = buildBriefing(data.items, st, nowIso());
+  const greeting = new Intl.DateTimeFormat('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Amsterdam' }).format(new Date());
+  const cards = (list) => list.map((r) => card(r));
+  const parts = [
+    h('h1', { text: 'Vandaag' }), h('p', { class: 'lead', text: `${greeting}. Een korte selectie, geen eindeloze feed.` }),
+    data.items.length === 0 ? h('p', { class: 'empty', text: 'Er zijn nog geen ontdekkingen om te tonen.' }) : null,
+    section('Top 5 voor jou', cards(b.top), 'Geordend op de openbare score plus jouw profiel en feedback. Tik op de score voor de uitleg.'),
+    section('Nieuw sinds je laatste bezoek', b.nieuw.filter((r) => !b.top.includes(r)).map((r) => card(r, { compact: true }))),
+    section('Nieuwe versies van gevolgde projecten', b.releases.map((r) => card(r, { compact: true }))),
+    section('Interessante GitHub-repositories', b.repos.map((r) => card(r, { compact: true }))),
+    section('Nieuwe AI-tools en -modellen', b.aiTools.map((r) => card(r, { compact: true }))),
+    section('Verbeterkansen voor je projecten', b.verbeterkansen.map((r) => card(r, { compact: true })), 'Gebaseerd op trefwoorden; controleer de bron voordat je iets overneemt.'),
+    section('Commerciële kansen', b.kansen.map((r) => card(r, { compact: true }))),
+    section('Bewaarde ideeën', b.bewaard.map(savedRow)), section('Actieve projectvoorstellen', b.voorstellen.map(savedRow)),
+  ];
+  return h('div', {}, banner(), ...parts);
+}
+
+function filteredRanked() {
+  const st = store.get(); const q = ui.query.trim().toLowerCase();
+  let list = rankItems(data.items, st, { includeHidden: false });
+  if (ui.category !== 'alle') list = list.filter((r) => r.item.categories.includes(ui.category));
+  if (ui.kind !== 'alle') list = list.filter((r) => r.item.kind === ui.kind);
+  if (ui.onlyNew) list = list.filter((r) => r.item.flags.includes('nieuw'));
+  if (q) list = list.filter((r) => `${r.item.title} ${r.item.summary} ${(r.item.facts.topics ?? []).join(' ')}`.toLowerCase().includes(q));
+  if (ui.sort === 'nieuwste') list = [...list].sort((a, b) => (b.item.discovered_at > a.item.discovered_at ? 1 : -1));
+  if (ui.sort === 'activiteit') list = [...list].sort((a, b) => (b.item.updated_at ?? '') > (a.item.updated_at ?? '') ? 1 : -1);
+  return list;
+}
+
+function viewOntdekken() {
+  const list = filteredRanked();
+  const cats = [{ id: 'alle', label: 'Alles' }, ...data.categories.filter((c) => store.get().profile.categories[c.id]?.enabled !== false), ...store.get().profile.custom];
+  const search = h('input', { attrs: { type: 'search', id: 'zoek', placeholder: 'Zoek in titel, samenvatting en onderwerpen…', value: ui.query, 'aria-label': 'Zoeken', autocomplete: 'off' }, on: { input: (e) => { ui.query = e.target.value; ui.shown = 30; renderKeepFocus('zoek'); } } });
+  const sel = (label, value, options, set) => h('label', { class: 'sel' }, label, h('select', { on: { change: (e) => { set(e.target.value); ui.shown = 30; render(); } } }, ...options.map(([v, l]) => h('option', { text: l, attrs: { value: v, selected: v === value } }))));
+  const compare = ui.compare.length >= 2 ? compareTable() : null;
+  return h('div', {}, banner(), h('h1', { text: 'Ontdekken' }),
+    h('div', { class: 'toolbar' }, search,
+      h('div', { class: 'chips', attrs: { role: 'group', 'aria-label': 'Categorie' } }, ...cats.map((c) => h('button', { class: 'chip' + (ui.category === c.id ? ' on' : ''), text: c.label, attrs: { type: 'button', 'aria-pressed': ui.category === c.id }, on: { click: () => { ui.category = c.id; ui.shown = 30; render(); } } }))),
+      h('div', { class: 'row' }, sel('Soort', ui.kind, [['alle', 'Alle soorten'], ...Object.entries(KIND_LABELS)], (v) => { ui.kind = v; }), sel('Sorteren', ui.sort, [['relevantie', 'Relevantie'], ['nieuwste', 'Nieuw ontdekt'], ['activiteit', 'Laatste activiteit']], (v) => { ui.sort = v; }),
+        h('label', { class: 'check' }, h('input', { attrs: { type: 'checkbox', checked: ui.onlyNew }, on: { change: (e) => { ui.onlyNew = e.target.checked; ui.shown = 30; render(); } } }), ' Alleen nieuw'))),
+    h('p', { class: 'count', attrs: { role: 'status' }, text: `${num(list.length)} resultaten${data.items.length - rankItems(data.items, store.get()).length > 0 ? ` (${data.items.length - rankItems(data.items, store.get()).length} verborgen door je profiel of feedback)` : ''}` }),
+    compare, h('div', { class: 'list' }, ...list.slice(0, ui.shown).map((r) => card(r))),
+    list.length > ui.shown ? h('button', { class: 'btn', text: 'Toon meer', attrs: { type: 'button' }, on: { click: () => { ui.shown += 30; render(); } } }) : null,
+    list.length === 0 ? h('p', { class: 'empty', text: 'Geen resultaten. Pas de zoekterm of filters aan.' }) : null);
+}
+
+function compareTable() {
+  const items = ui.compare.map(byId).filter(Boolean);
+  const rows = [['Soort', (i) => KIND_LABELS[i.kind]], ['Relevantie', (i) => String(Math.round(personalScore(i, store.get()).total))], ['Sterren', (i) => (i.facts.stars != null ? num(i.facts.stars) : 'onbekend')], ['Licentie', (i) => i.facts.license ?? 'onbekend'], ['Taal', (i) => i.facts.language ?? 'onbekend'],
+    ['Laatste activiteit', (i) => formatDate(i.updated_at)], ['Onderhoud (schatting)', (i) => i.estimates.maintenance?.value ?? 'onbekend'], ['Volwassenheid (schatting)', (i) => i.estimates.maturity?.value ?? 'onbekend'], ['Lokaal hosten (schatting)', (i) => i.estimates.local_hosting?.value ?? 'onbekend']];
+  return h('section', { class: 'block compare', attrs: { 'aria-label': 'Vergelijking' } }, h('h2', { text: 'Vergelijking' }),
+    h('div', { class: 'scroll' }, h('table', { class: 'itable' }, h('thead', {}, h('tr', {}, h('th', { text: '' }), ...items.map((i) => h('th', {}, link(i.title, i.url))))), h('tbody', {}, ...rows.map(([l, f]) => h('tr', {}, h('th', { text: l }), ...items.map((i) => h('td', { text: f(i) }))))))),
+    h('button', { class: 'btn', text: 'Vergelijking sluiten', attrs: { type: 'button' }, on: { click: () => { ui.compare = []; render(); } } }));
+}
+
+function viewIdeeen() {
+  const st = store.get();
+  const entries = Object.entries(st.backlog).filter(([, b]) => ui.status === 'alle' || b.status === ui.status || (ui.status === 'favoriet' && b.favorite));
+  const counts = Object.fromEntries(STATUSES.map((s) => [s, Object.values(st.backlog).filter((b) => b.status === s).length]));
+  const filter = h('div', { class: 'chips', attrs: { role: 'group', 'aria-label': 'Status' } }, ...[['alle', `Alles (${Object.keys(st.backlog).length})`], ['favoriet', 'Favorieten'], ...STATUSES.map((s) => [s, `${STATUS_LABELS[s]} (${counts[s]})`])].map(([id, l]) => h('button', { class: 'chip' + (ui.status === id ? ' on' : ''), text: l, attrs: { type: 'button', 'aria-pressed': ui.status === id }, on: { click: () => { ui.status = id; render(); } } })));
+  return h('div', {}, banner(), h('h1', { text: 'Mijn ideeën' }), h('p', { class: 'lead', text: 'Je persoonlijke innovatiebacklog. Alles blijft op dit apparaat; exporteer via Instellingen om het te bewaren of te verplaatsen.' }), filter,
+    entries.length === 0 ? h('p', { class: 'empty', text: 'Nog niets bewaard. Kies bij een ontdekking onder "Beoordelen en uitwerken" een status.' }) : h('div', { class: 'list' }, ...entries.map(([id, b]) => ideaCard(id, b))));
+}
+
+function ideaCard(id, b) {
+  const live = byId(id);
+  const notes = h('textarea', { attrs: { rows: 3, maxlength: 4000, 'aria-label': 'Persoonlijke notities' }, text: b.notes, on: { change: (e) => store.update((s) => { s.backlog[id].notes = e.target.value; }) } });
+  const tags = h('input', { attrs: { type: 'text', value: b.tags.join(', '), placeholder: 'tags, gescheiden door komma', 'aria-label': 'Tags' }, on: { change: (e) => store.update((s) => { s.backlog[id].tags = e.target.value.split(','); }) } });
+  const pr = h('select', { attrs: { 'aria-label': 'Prioriteit' }, on: { change: (e) => store.update((s) => { s.backlog[id].priority = Number(e.target.value); }) } }, ...['Geen', 'Laag', 'Normaal', 'Hoog'].map((l, i) => h('option', { text: `Prioriteit: ${l}`, attrs: { value: i, selected: b.priority === i } })));
+  const rating = h('select', { attrs: { 'aria-label': 'Beoordeling' }, on: { change: (e) => store.update((s) => { const v = Number(e.target.value); if (s.backlog[id].rating !== v) s.backlog[id].history.push({ at: nowIso(), status: null, rating: v, note: 'beoordeling' }); s.backlog[id].rating = v; }) } }, ...[0, 1, 2, 3, 4, 5].map((n) => h('option', { text: n ? `Beoordeling: ${'★'.repeat(n)}` : 'Geen beoordeling', attrs: { value: n, selected: b.rating === n } })));
+  const status = h('select', { attrs: { 'aria-label': 'Status' }, on: { change: (e) => store.update((s) => { const it = live ?? { id, ...s.backlog[id].snapshot }; setStatus(s, it, e.target.value, nowIso()); }) } }, ...STATUSES.map((s) => h('option', { text: STATUS_LABELS[s], attrs: { value: s, selected: b.status === s } })));
+  const remove = h('button', { class: 'btn danger', text: 'Verwijderen', attrs: { type: 'button' }, on: { click: () => store.update((s) => { delete s.backlog[id]; }) } });
+  return h('article', { class: 'card', data: { id } }, h('h3', {}, b.snapshot.url ? link(b.snapshot.title || id, b.snapshot.url) : h('span', { text: id })), h('p', { class: 'summary', text: b.snapshot.summary }),
+    h('div', { class: 'row' }, status, pr, rating), tags, notes,
+    b.history.length ? h('details', {}, h('summary', { text: `Historie (${b.history.length})` }), h('ul', { class: 'plain' }, ...b.history.slice().reverse().map((x) => h('li', { text: `${formatDateTime(x.at)}: ${x.status ? STATUS_LABELS[x.status] : x.note || 'wijziging'}${x.rating ? ` · ${'★'.repeat(x.rating)}` : ''}` })))) : null,
+    live ? prompts(live) : null, remove);
+}
+
+function viewProjecten() {
+  const projects = data.projects.length ? data.projects : [];
+  const ranked = rankItems(data.items, store.get());
+  return h('div', {}, banner(), h('h1', { text: 'Projecten' }), h('p', { class: 'lead', text: 'Per eigen project: ontdekkingen waarvan de brontekst overeenkomt met de trefwoorden van dat project. Dit zijn suggesties om te onderzoeken, geen bewezen geschiktheid.' }),
+    projects.length === 0 ? h('p', { class: 'empty', text: 'Projectkoppelingen verschijnen zodra de vernieuwde verzameling heeft gedraaid.' }) : null,
+    ...projects.map((p) => { const rows = ranked.filter((r) => r.item.relevant_for.some((x) => x.id === p.id)).slice(0, 8); const linked = Object.entries(store.get().backlog).filter(([, b]) => b.projects.includes(p.label)); return section(`${p.label} (${rows.length})`, [...rows.map((r) => card(r, { compact: true })), ...linked.map(([, b]) => savedRow(b))]); }));
+}
+
+function viewVolgen() {
+  const st = store.get();
+  const input = h('input', { attrs: { id: 'volg-repo', type: 'text', placeholder: 'eigenaar/repository', 'aria-label': 'Repository om te volgen', autocomplete: 'off' } });
+  const add = () => { const v = input.value.trim().replace(/^https:\/\/github\.com\//, '').replace(/\/$/, '').toLowerCase(); if (!/^[a-z0-9_.-]{1,60}\/[a-z0-9_.-]{1,100}$/.test(v)) { announce('Voer een repository in als eigenaar/naam.'); return; } store.update((s) => { s.follows = [...s.follows, v]; }); ui.releases = null; };
+  const results = ui.releases ?? [];
+  return h('div', {}, banner(), h('h1', { text: 'Volgen' }), h('p', { class: 'lead', text: 'Projecten waarvan je nieuwe versies wilt zien. De controle gebeurt vanuit je browser bij de openbare GitHub-API (GitHub ziet dan je IP-adres en welke openbare repository wordt opgevraagd). Resultaten worden 6 uur onthouden.' }),
+    h('form', { class: 'row', on: { submit: (e) => { e.preventDefault(); add(); } } }, input, h('button', { class: 'btn', text: 'Volgen', attrs: { type: 'submit' } })),
+    st.follows.length === 0 ? h('p', { class: 'empty', text: 'Je volgt nog geen projecten.' }) : h('ul', { class: 'follows' }, ...st.follows.map((r) => { const res = results.find((x) => x.repo === r); return h('li', {}, link(r, `https://github.com/${r}`), res ? (res.error ? h('span', { class: 'neg', text: ` ${res.error}` }) : res.none ? h('span', { class: 'hint', text: ' geen release gevonden' }) : h('span', {}, ' · ', link(`${res.tag}`, res.url), ` (${age(res.published_at)})`)) : null, ' ', h('button', { class: 'linkbtn', text: 'Stop', attrs: { type: 'button', 'aria-label': `Stop met volgen: ${r}` }, on: { click: () => { store.update((s) => { s.follows = s.follows.filter((x) => x !== r); }); ui.releases = null; } } })); })),
+    st.follows.length ? h('button', { class: 'btn', text: ui.releaseBusy ? 'Bezig…' : 'Controleer nieuwe versies', attrs: { type: 'button', disabled: ui.releaseBusy }, on: { click: async () => { ui.releaseBusy = true; render(); ui.releases = await checkReleases(store.get().follows); ui.releaseBusy = false; render(); } } }) : null,
+    h('p', { class: 'hint', text: 'Daarnaast meldt de dagelijkse verzameling zelf nieuwe versies van een vaste, openbare lijst projecten (zie Vandaag).' }));
+}
+
+function viewInstellingen() {
+  const st = store.get();
+  const cats = [...data.categories, ...st.profile.custom.map((c) => ({ ...c, custom: true }))];
+  const row = (c) => {
+    const p = st.profile.categories[c.id] ?? { enabled: true, priority: 1, keywords: [] };
+    const upd = (fn) => store.update((s) => { const x = (s.profile.categories[c.id] ??= { enabled: true, priority: 1, keywords: [] }); fn(x); });
+    return h('li', { class: 'catrow' }, h('label', { class: 'check' }, h('input', { attrs: { type: 'checkbox', checked: p.enabled, 'aria-label': `Categorie ${c.label} aan` }, on: { change: (e) => upd((x) => { x.enabled = e.target.checked; }) } }), ' ', h('strong', { text: c.label })),
+      h('select', { attrs: { 'aria-label': `Prioriteit ${c.label}` }, on: { change: (e) => upd((x) => { x.priority = Number(e.target.value); }) } }, ...['Laag', 'Normaal', 'Hoog', 'Zeer hoog'].map((l, i) => h('option', { text: l, attrs: { value: i, selected: p.priority === i } }))),
+      h('input', { attrs: { type: 'text', value: p.keywords.join(', '), placeholder: 'eigen trefwoorden, komma-gescheiden', 'aria-label': `Eigen trefwoorden ${c.label}` }, on: { change: (e) => upd((x) => { x.keywords = e.target.value.split(','); }) } }),
+      c.custom ? h('button', { class: 'linkbtn', text: 'Verwijder', attrs: { type: 'button' }, on: { click: () => store.update((s) => { s.profile.custom = s.profile.custom.filter((x) => x.id !== c.id); }) } }) : h('span', { class: 'hint', text: (c.keywords ?? []).slice(0, 6).join(', ') }));
+  };
+  const newName = h('input', { attrs: { type: 'text', placeholder: 'Nieuwe categorie', 'aria-label': 'Naam nieuwe categorie', maxlength: 60 } });
+  const newKw = h('input', { attrs: { type: 'text', placeholder: 'trefwoorden, komma-gescheiden', 'aria-label': 'Trefwoorden nieuwe categorie' } });
+  const blocked = h('input', { attrs: { type: 'text', value: st.profile.blocked.join(', '), placeholder: 'bijv. crypto, nft', 'aria-label': 'Geblokkeerde trefwoorden' }, on: { change: (e) => store.update((s) => { s.profile.blocked = e.target.value.split(','); }) } });
+  const theme = h('select', { attrs: { 'aria-label': 'Thema' }, on: { change: (e) => { store.update((s) => { s.settings.theme = e.target.value; }); applyTheme(); } } }, ...[['auto', 'Automatisch'], ['light', 'Licht'], ['dark', 'Donker']].map(([v, l]) => h('option', { text: l, attrs: { value: v, selected: st.settings.theme === v } })));
+  const home = h('input', { attrs: { type: 'url', value: st.settings.homehubUrl, placeholder: 'https://… (optioneel)', 'aria-label': 'Adres van HomeHub voor de terugknop' }, on: { change: (e) => { const v = safeHomeHubUrl(e.target.value); store.update((s) => { s.settings.homehubUrl = v; }); renderTopLink(); if (e.target.value && !v) announce('Dit adres is niet toegestaan (alleen http of https zonder inloggegevens).'); } } });
+  const file = h('input', { attrs: { type: 'file', accept: 'application/json', 'aria-label': 'Importeer persoonlijke gegevens' }, on: { change: async (e) => { const f = e.target.files?.[0]; if (!f) return; const r = parseImport(await f.text()); if (!r.ok) { announce(r.error); return; } store.replace(r.state); announce('Persoonlijke gegevens geïmporteerd.'); } } });
+  const exportBtn = h('button', { class: 'btn', text: 'Exporteer persoonlijke gegevens', attrs: { type: 'button' }, on: { click: () => { const a = h('a', { attrs: { href: URL.createObjectURL(new Blob([store.exportJson()], { type: 'application/json' })), download: `ideeenradar-persoonlijk-${nowIso().slice(0, 10)}.json` } }); a.click(); } } });
+  const reset = h('button', { class: 'btn danger', text: 'Alles wissen (alleen op dit apparaat)', attrs: { type: 'button' }, on: { click: () => { if (confirm('Alle persoonlijke gegevens op dit apparaat wissen?')) store.replace({}); } } });
+  const w = learnedWeights(st.feedback);
+  const learned = [...Object.entries(w.category).map(([k, v]) => `${categoryLabel(k)}: ${v.points > 0 ? '+' : ''}${v.points} (n=${v.n})`), ...Object.entries(w.source).map(([k, v]) => `bron ${k}: ${v.points > 0 ? '+' : ''}${v.points} (n=${v.n})`)];
+  return h('div', {}, banner(), h('h1', { text: 'Instellingen' }),
+    h('section', { class: 'block' }, h('h2', { text: 'Interesseprofiel' }), h('p', { class: 'hint', text: 'Zet categorieën aan of uit, geef ze een prioriteit en voeg eigen trefwoorden toe. Dit blijft op dit apparaat.' }), h('ul', { class: 'cats' }, ...cats.map(row)),
+      cats.length === 0 ? h('p', { class: 'hint', text: 'Categorieën verschijnen zodra de vernieuwde verzameling heeft gedraaid; je kunt al wel eigen categorieën maken.' }) : null,
+      h('form', { class: 'row', on: { submit: (e) => { e.preventDefault(); const label = newName.value.trim(); if (!label) return; const id = 'eigen-' + label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30); store.update((s) => { if (!s.profile.custom.some((c) => c.id === id)) s.profile.custom.push({ id, label, keywords: newKw.value.split(',') }); }); } } }, newName, newKw, h('button', { class: 'btn', text: 'Categorie toevoegen', attrs: { type: 'submit' } })),
+      h('label', {}, 'Geblokkeerde trefwoorden (items hiermee worden verborgen) ', blocked)),
+    h('section', { class: 'block' }, h('h2', { text: 'Wat de radar van jouw feedback heeft geleerd' }), learned.length ? h('ul', { class: 'plain' }, ...learned.map((t) => h('li', { text: t }))) : h('p', { class: 'hint', text: 'Nog niets: geef bij ontdekkingen "Meer" of "Minder hiervan" en het effect verschijnt hier en in de score-uitleg.' })),
+    h('section', { class: 'block' }, h('h2', { text: 'Weergave en terugknop' }), h('div', { class: 'row' }, h('label', {}, 'Thema ', theme), h('label', {}, 'HomeHub-adres ', home))),
+    h('section', { class: 'block' }, h('h2', { text: 'Je gegevens' }), h('p', { class: 'hint', text: 'Alles staat alleen in deze browser; er is geen account en er wordt niets naar een server gestuurd. Maak een export om te bewaren of naar een ander apparaat te verplaatsen.' }), h('div', { class: 'row' }, exportBtn, h('label', { class: 'btn' }, 'Importeer ', file), reset)),
+    h('section', { class: 'block' }, h('h2', { text: 'Bronnen en actualiteit' }), h('p', { text: `Laatste momentopname: ${data.generatedAt ? formatDateTime(data.generatedAt) : 'onbekend'} (${data.generatedAt ? age(data.generatedAt) : ''}).` }),
+      data.sources.length ? h('ul', { class: 'plain' }, ...data.sources.map((s) => h('li', { text: `${s.id}: ${s.ok === null ? 'uitgeschakeld' : s.ok ? `${s.count} items` : `mislukt (${s.error})`}` }))) : h('p', { class: 'hint', text: 'Geen bronstatus beschikbaar.' }),
+      h('p', { class: 'hint', text: 'Een vermelding is een ontdekking, geen veiligheidsbeoordeling of aanbeveling om code uit te voeren. Feiten komen uit de bron; schattingen zijn regelgebaseerd; er is geen AI gebruikt om informatie te verzinnen.' })));
+}
+
+const VIEWS = { vandaag: viewVandaag, ontdekken: viewOntdekken, ideeen: viewIdeeen, projecten: viewProjecten, volgen: viewVolgen, instellingen: viewInstellingen };
+
+// ---------- skelet ----------
+function toggle(key) { ui.open.has(key) ? ui.open.delete(key) : ui.open.add(key); render(); }
+function giveFeedback(item, value) {
+  store.update((s) => {
+    const same = s.feedback[item.id]?.value === value;
+    if (same) delete s.feedback[item.id];
+    else s.feedback[item.id] = { value, at: nowIso(), project: '', categories: item.categories, source: item.sources[0]?.id ?? '' };
+  });
+  announce(`Feedback bewaard: ${FEEDBACK_LABELS[value]}. De volgorde is aangepast.`);
+}
+function announce(text) { const el = $('live'); el.textContent = ''; setTimeout(() => { el.textContent = text; }, 20); }
+function renderKeepFocus(id) { const el = $(id); const pos = el?.selectionStart ?? 0; render(); const n = $(id); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }
+function renderNav() {
+  const r = route();
+  $('nav').replaceChildren(...ROUTES.map(([id, label]) => h('a', { text: label, attrs: { href: `#/${id}`, 'aria-current': r === id ? 'page' : undefined } })));
+}
+function renderTopLink() {
+  const url = store.get().settings.homehubUrl;
+  const el = $('toplink'); el.replaceChildren();
+  if (url) el.append(link('← HomeHub', url, 'top-link'));
+}
+function render() {
+  renderNav(); renderTopLink();
+  const view = $('view');
+  const scroll = window.scrollY;
+  view.replaceChildren(VIEWS[route()]());
+  view.focus({ preventScroll: true });
+  window.scrollTo(0, scroll);
+}
+
+async function init() {
+  applyTheme();
+  const params = new URLSearchParams(location.search);
+  const back = safeHomeHubUrl(params.get('terug') ?? '');
+  if (back) store.update((s) => { s.settings.homehubUrl = back; });
+  // "Sinds je laatste bezoek": per sessie één keer doorschuiven.
+  try { if (!sessionStorage.getItem('ideeenradar.session')) { sessionStorage.setItem('ideeenradar.session', '1'); store.update((s) => { s.settings.previousVisit = s.settings.lastVisit; s.settings.lastVisit = nowIso(); }); } } catch { /* geen sessieopslag */ }
+  window.addEventListener('hashchange', () => { render(); $('view').scrollIntoView(); });
+  store.subscribe(() => { applyTheme(); render(); });
+  $('view').replaceChildren(h('p', { class: 'hint', text: 'Laden…', attrs: { role: 'status' } }));
+  renderNav();
+  data = await loadData();
+  render();
+}
+init();
