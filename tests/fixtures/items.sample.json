@@ -1,0 +1,999 @@
+{
+ "schema": 2,
+ "generated_at": "2026-12-01T06:30:00Z",
+ "categories": [
+  {
+   "id": "homeassistant",
+   "label": "Home Assistant & Smart Home",
+   "keywords": [
+    "home assistant",
+    "hacs",
+    "zigbee",
+    "matter",
+    "thread",
+    "smart home",
+    "esphome",
+    "zigbee2mqtt",
+    "frigate",
+    "local ai",
+    "automation",
+    "camera"
+   ]
+  },
+  {
+   "id": "energie",
+   "label": "Energie & verduurzaming",
+   "keywords": [
+    "dynamic tariff",
+    "dynamic pricing",
+    "ev charging",
+    "smart charging",
+    "home battery",
+    "solar",
+    "heat pump",
+    "airco",
+    "energy optimization",
+    "energy management",
+    "nordpool",
+    "emhass"
+   ]
+  },
+  {
+   "id": "ai",
+   "label": "AI & softwareontwikkeling",
+   "keywords": [
+    "llm",
+    "agent",
+    "mcp",
+    "model context protocol",
+    "claude code",
+    "codex",
+    "multimodal",
+    "coding agent",
+    "open source model",
+    "local llm",
+    "api",
+    "developer tool",
+    "testing"
+   ]
+  },
+  {
+   "id": "homelab",
+   "label": "HomeLab & infrastructuur",
+   "keywords": [
+    "self-hosted",
+    "selfhosted",
+    "docker",
+    "proxmox",
+    "vmware",
+    "tailscale",
+    "monitoring",
+    "homelab",
+    "low power",
+    "mini pc",
+    "local ai infrastructure"
+   ]
+  },
+  {
+   "id": "data",
+   "label": "Data & management",
+   "keywords": [
+    "power bi",
+    "excel",
+    "kpi",
+    "dashboard",
+    "forecast",
+    "predictive",
+    "workflow automation",
+    "reporting",
+    "process optimization"
+   ]
+  },
+  {
+   "id": "klussen",
+   "label": "Klussen, houtbewerking & 3D",
+   "keywords": [
+    "parametric",
+    "cad",
+    "3d model",
+    "cut list",
+    "photo to 3d",
+    "3d printing",
+    "woodworking",
+    "building software",
+    "material calculator",
+    "openscad",
+    "cadquery"
+   ]
+  },
+  {
+   "id": "bbq",
+   "label": "BBQ & koken",
+   "keywords": [
+    "kamado",
+    "meater",
+    "thermometer",
+    "recipe",
+    "cooking",
+    "meal planning",
+    "temperature prediction",
+    "smoker",
+    "bbq"
+   ]
+  },
+  {
+   "id": "ondernemen",
+   "label": "Ondernemerschap",
+   "keywords": [
+    "saas",
+    "business model",
+    "monetization",
+    "open source business",
+    "automation service",
+    "pricing",
+    "indie"
+   ]
+  }
+ ],
+ "projects": [
+  {
+   "id": "homehub",
+   "label": "HomeHub"
+  },
+  {
+   "id": "energiehuis",
+   "label": "Energiehuis"
+  },
+  {
+   "id": "bbq",
+   "label": "BBQ Planner"
+  },
+  {
+   "id": "douglas",
+   "label": "Douglas Designer"
+  },
+  {
+   "id": "neonplan",
+   "label": "NeonPlan 3D"
+  },
+  {
+   "id": "bouw",
+   "label": "Bouw Designer"
+  },
+  {
+   "id": "familie",
+   "label": "Family Organizer"
+  },
+  {
+   "id": "radar",
+   "label": "AI Ideeënradar"
+  }
+ ],
+ "sources": [
+  {
+   "id": "github-search",
+   "ok": true,
+   "count": 102,
+   "error": null,
+   "at": "2026-12-01T06:30:00Z"
+  },
+  {
+   "id": "github-releases",
+   "ok": true,
+   "count": 1,
+   "error": null,
+   "at": "2026-12-01T06:30:00Z"
+  },
+  {
+   "id": "hacs",
+   "ok": true,
+   "count": 0,
+   "error": null,
+   "at": "2026-12-01T06:30:00Z"
+  },
+  {
+   "id": "hackernews",
+   "ok": true,
+   "count": 16,
+   "error": null,
+   "at": "2026-12-01T06:30:00Z"
+  },
+  {
+   "id": "huggingface",
+   "ok": true,
+   "count": 1,
+   "error": null,
+   "at": "2026-12-01T06:30:00Z"
+  },
+  {
+   "id": "arxiv",
+   "ok": false,
+   "count": 0,
+   "error": "netwerkfout (test)",
+   "at": "2026-12-01T06:30:00Z"
+  },
+  {
+   "id": "ha-blog",
+   "ok": true,
+   "count": 1,
+   "error": null,
+   "at": "2026-12-01T06:30:00Z"
+  },
+  {
+   "id": "github-blog",
+   "ok": false,
+   "count": 0,
+   "error": "netwerkfout (test)",
+   "at": "2026-12-01T06:30:00Z"
+  },
+  {
+   "id": "reddit",
+   "ok": null,
+   "count": 0,
+   "error": "uitgeschakeld",
+   "at": "2026-12-01T06:30:00Z"
+  }
+ ],
+ "items": [
+  {
+   "id": "github:example/mcp-toolbox",
+   "title": "example/mcp-toolbox",
+   "summary": "MCP server collection for coding agent workflows with Claude Code",
+   "url": "https://github.com/example/mcp-toolbox",
+   "kind": "project",
+   "categories": [
+    "ai"
+   ],
+   "sources": [
+    {
+     "id": "github-search",
+     "label": "GitHub-zoeken",
+     "url": "https://github.com/search?q=automation%20agency%20tools&type=repositories",
+     "fetched_at": "2026-12-01T06:30:00Z"
+    }
+   ],
+   "published_at": "2026-05-01T00:00:00Z",
+   "updated_at": "2026-11-30T10:00:00Z",
+   "discovered_at": "2026-12-01T06:30:00Z",
+   "last_seen_at": "2026-12-01T06:30:00Z",
+   "facts": {
+    "stars": 1800,
+    "forks": 0,
+    "open_issues": 0,
+    "language": "Python",
+    "license": "MIT",
+    "topics": [
+     "mcp",
+     "agent"
+    ],
+    "archived": false,
+    "pushed_at": "2026-11-30T10:00:00Z",
+    "created_at": "2026-05-01T00:00:00Z",
+    "default_branch": null
+   },
+   "category_hints": [
+    "homeassistant",
+    "energie",
+    "ai",
+    "homelab",
+    "data",
+    "klussen",
+    "bbq",
+    "ondernemen"
+   ],
+   "estimates": {
+    "maturity": {
+     "value": "groeiend",
+     "basis": "1800 sterren, 214 dagen oud"
+    },
+    "maintenance": {
+     "value": "onderhouden",
+     "basis": "laatste activiteit 0 dagen geleden"
+    },
+    "license_class": {
+     "value": "open (permissief)",
+     "basis": "SPDX MIT"
+    }
+   },
+   "relevant_for": [],
+   "score": {
+    "total": 79.1,
+    "parts": [
+     {
+      "key": "interesse",
+      "points": 40.0,
+      "why": "past bij ai (agent, mcp, claude code, coding agent)"
+     },
+     {
+      "key": "actualiteit",
+      "points": 25,
+      "why": "laatste activiteit/publicatie 0 dagen geleden"
+     },
+     {
+      "key": "populariteit",
+      "points": 14.1,
+      "why": "1800 sterren (wortelschaal, max 15)"
+     }
+    ]
+   },
+   "flags": [
+    "nieuw"
+   ]
+  },
+  {
+   "id": "github:example/homelab-monitor",
+   "title": "example/homelab-monitor",
+   "summary": "Lightweight homelab monitoring dashboard for Docker and Tailscale",
+   "url": "https://github.com/example/homelab-monitor",
+   "kind": "project",
+   "categories": [
+    "homelab",
+    "data"
+   ],
+   "sources": [
+    {
+     "id": "github-search",
+     "label": "GitHub-zoeken",
+     "url": "https://github.com/search?q=automation%20agency%20tools&type=repositories",
+     "fetched_at": "2026-12-01T06:30:00Z"
+    }
+   ],
+   "published_at": "2026-05-01T00:00:00Z",
+   "updated_at": "2026-11-30T10:00:00Z",
+   "discovered_at": "2026-12-01T06:30:00Z",
+   "last_seen_at": "2026-12-01T06:30:00Z",
+   "facts": {
+    "stars": 520,
+    "forks": 0,
+    "open_issues": 0,
+    "language": "Python",
+    "license": "MIT",
+    "topics": [
+     "homelab",
+     "monitoring"
+    ],
+    "archived": false,
+    "pushed_at": "2026-11-30T10:00:00Z",
+    "created_at": "2026-05-01T00:00:00Z",
+    "default_branch": null
+   },
+   "category_hints": [
+    "homeassistant",
+    "energie",
+    "ai",
+    "homelab",
+    "data",
+    "klussen",
+    "bbq",
+    "ondernemen"
+   ],
+   "estimates": {
+    "maturity": {
+     "value": "groeiend",
+     "basis": "520 sterren, 214 dagen oud"
+    },
+    "maintenance": {
+     "value": "onderhouden",
+     "basis": "laatste activiteit 0 dagen geleden"
+    },
+    "license_class": {
+     "value": "open (permissief)",
+     "basis": "SPDX MIT"
+    },
+    "local_hosting": {
+     "value": "waarschijnlijk",
+     "basis": "trefwoorden: docker"
+    }
+   },
+   "relevant_for": [
+    {
+     "id": "homehub",
+     "evidence": "trefwoorden in de brontekst: dashboard, monitoring, tailscale, homelab",
+     "basis": "schatting"
+    }
+   ],
+   "score": {
+    "total": 72.6,
+    "parts": [
+     {
+      "key": "interesse",
+      "points": 40.0,
+      "why": "past bij homelab (docker, tailscale, monitoring, homelab)"
+     },
+     {
+      "key": "actualiteit",
+      "points": 25,
+      "why": "laatste activiteit/publicatie 0 dagen geleden"
+     },
+     {
+      "key": "populariteit",
+      "points": 7.6,
+      "why": "520 sterren (wortelschaal, max 15)"
+     }
+    ]
+   },
+   "flags": [
+    "nieuw"
+   ]
+  },
+  {
+   "id": "github:example/saas-starter",
+   "title": "example/saas-starter",
+   "summary": "Indie SaaS starter kit with pricing and monetization templates",
+   "url": "https://github.com/example/saas-starter",
+   "kind": "project",
+   "categories": [
+    "ondernemen"
+   ],
+   "sources": [
+    {
+     "id": "github-search",
+     "label": "GitHub-zoeken",
+     "url": "https://github.com/search?q=automation%20agency%20tools&type=repositories",
+     "fetched_at": "2026-12-01T06:30:00Z"
+    }
+   ],
+   "published_at": "2026-05-01T00:00:00Z",
+   "updated_at": "2026-11-30T10:00:00Z",
+   "discovered_at": "2026-12-01T06:30:00Z",
+   "last_seen_at": "2026-12-01T06:30:00Z",
+   "facts": {
+    "stars": 300,
+    "forks": 0,
+    "open_issues": 0,
+    "language": "Python",
+    "license": "MIT",
+    "topics": [
+     "saas"
+    ],
+    "archived": false,
+    "pushed_at": "2026-11-30T10:00:00Z",
+    "created_at": "2026-05-01T00:00:00Z",
+    "default_branch": null
+   },
+   "category_hints": [
+    "homeassistant",
+    "energie",
+    "ai",
+    "homelab",
+    "data",
+    "klussen",
+    "bbq",
+    "ondernemen"
+   ],
+   "estimates": {
+    "maturity": {
+     "value": "groeiend",
+     "basis": "300 sterren, 214 dagen oud"
+    },
+    "maintenance": {
+     "value": "onderhouden",
+     "basis": "laatste activiteit 0 dagen geleden"
+    },
+    "license_class": {
+     "value": "open (permissief)",
+     "basis": "SPDX MIT"
+    }
+   },
+   "relevant_for": [],
+   "score": {
+    "total": 70.8,
+    "parts": [
+     {
+      "key": "interesse",
+      "points": 40.0,
+      "why": "past bij ondernemen (saas, monetization, pricing, indie)"
+     },
+     {
+      "key": "actualiteit",
+      "points": 25,
+      "why": "laatste activiteit/publicatie 0 dagen geleden"
+     },
+     {
+      "key": "populariteit",
+      "points": 5.8,
+      "why": "300 sterren (wortelschaal, max 15)"
+     }
+    ]
+   },
+   "flags": [
+    "nieuw"
+   ]
+  },
+  {
+   "id": "github:example/kamado-temp",
+   "title": "example/kamado-temp",
+   "summary": "Temperature prediction for kamado BBQ with MEATER thermometer integration",
+   "url": "https://github.com/example/kamado-temp",
+   "kind": "project",
+   "categories": [
+    "bbq"
+   ],
+   "sources": [
+    {
+     "id": "github-search",
+     "label": "GitHub-zoeken",
+     "url": "https://github.com/search?q=automation%20agency%20tools&type=repositories",
+     "fetched_at": "2026-12-01T06:30:00Z"
+    }
+   ],
+   "published_at": "2026-05-01T00:00:00Z",
+   "updated_at": "2026-11-30T10:00:00Z",
+   "discovered_at": "2026-12-01T06:30:00Z",
+   "last_seen_at": "2026-12-01T06:30:00Z",
+   "facts": {
+    "stars": 42,
+    "forks": 0,
+    "open_issues": 0,
+    "language": "Python",
+    "license": "MIT",
+    "topics": [
+     "bbq",
+     "meater"
+    ],
+    "archived": false,
+    "pushed_at": "2026-11-30T10:00:00Z",
+    "created_at": "2026-05-01T00:00:00Z",
+    "default_branch": null
+   },
+   "category_hints": [
+    "homeassistant",
+    "energie",
+    "ai",
+    "homelab",
+    "data",
+    "klussen",
+    "bbq",
+    "ondernemen"
+   ],
+   "estimates": {
+    "maturity": {
+     "value": "vroeg",
+     "basis": "42 sterren, 214 dagen oud"
+    },
+    "maintenance": {
+     "value": "onderhouden",
+     "basis": "laatste activiteit 0 dagen geleden"
+    },
+    "license_class": {
+     "value": "open (permissief)",
+     "basis": "SPDX MIT"
+    }
+   },
+   "relevant_for": [
+    {
+     "id": "bbq",
+     "evidence": "trefwoorden in de brontekst: meater, bbq, kamado, thermometer",
+     "basis": "schatting"
+    }
+   ],
+   "score": {
+    "total": 67.2,
+    "parts": [
+     {
+      "key": "interesse",
+      "points": 40.0,
+      "why": "past bij bbq (kamado, meater, thermometer, temperature prediction, bbq)"
+     },
+     {
+      "key": "actualiteit",
+      "points": 25,
+      "why": "laatste activiteit/publicatie 0 dagen geleden"
+     },
+     {
+      "key": "populariteit",
+      "points": 2.2,
+      "why": "42 sterren (wortelschaal, max 15)"
+     }
+    ]
+   },
+   "flags": [
+    "nieuw"
+   ]
+  },
+  {
+   "id": "github:example/ha-energy-optimizer",
+   "title": "example/ha-energy-optimizer",
+   "summary": "Self-hosted energy optimization for Home Assistant with dynamic tariffs and home battery",
+   "url": "https://github.com/example/ha-energy-optimizer",
+   "kind": "project",
+   "categories": [
+    "homeassistant",
+    "energie",
+    "homelab"
+   ],
+   "sources": [
+    {
+     "id": "github-search",
+     "label": "GitHub-zoeken",
+     "url": "https://github.com/search?q=automation%20agency%20tools&type=repositories",
+     "fetched_at": "2026-12-01T06:30:00Z"
+    }
+   ],
+   "published_at": "2026-05-01T00:00:00Z",
+   "updated_at": "2026-11-30T10:00:00Z",
+   "discovered_at": "2026-12-01T06:30:00Z",
+   "last_seen_at": "2026-12-01T06:30:00Z",
+   "facts": {
+    "stars": 640,
+    "forks": 0,
+    "open_issues": 0,
+    "language": "Python",
+    "license": "MIT",
+    "topics": [
+     "home-assistant",
+     "energy"
+    ],
+    "archived": false,
+    "pushed_at": "2026-11-30T10:00:00Z",
+    "created_at": "2026-05-01T00:00:00Z",
+    "default_branch": null
+   },
+   "category_hints": [
+    "homeassistant",
+    "energie",
+    "ai",
+    "homelab",
+    "data",
+    "klussen",
+    "bbq",
+    "ondernemen"
+   ],
+   "estimates": {
+    "maturity": {
+     "value": "groeiend",
+     "basis": "640 sterren, 214 dagen oud"
+    },
+    "maintenance": {
+     "value": "onderhouden",
+     "basis": "laatste activiteit 0 dagen geleden"
+    },
+    "license_class": {
+     "value": "open (permissief)",
+     "basis": "SPDX MIT"
+    },
+    "local_hosting": {
+     "value": "waarschijnlijk",
+     "basis": "trefwoorden: self-hosted"
+    }
+   },
+   "relevant_for": [
+    {
+     "id": "homehub",
+     "evidence": "trefwoorden in de brontekst: home assistant, self-hosted",
+     "basis": "schatting"
+    },
+    {
+     "id": "energiehuis",
+     "evidence": "trefwoorden in de brontekst: energy, battery, dynamic",
+     "basis": "schatting"
+    }
+   ],
+   "score": {
+    "total": 64.4,
+    "parts": [
+     {
+      "key": "interesse",
+      "points": 31.0,
+      "why": "past bij energie (home battery, energy optimization)"
+     },
+     {
+      "key": "actualiteit",
+      "points": 25,
+      "why": "laatste activiteit/publicatie 0 dagen geleden"
+     },
+     {
+      "key": "populariteit",
+      "points": 8.4,
+      "why": "640 sterren (wortelschaal, max 15)"
+     }
+    ]
+   },
+   "flags": [
+    "nieuw"
+   ]
+  },
+  {
+   "id": "url:github.com/home-assistant/core/releases/tag/2026.12.0",
+   "title": "home-assistant/core 2026.12.0",
+   "summary": "2026.12.0. Nieuw",
+   "url": "https://github.com/home-assistant/core/releases/tag/2026.12.0",
+   "kind": "release",
+   "categories": [],
+   "sources": [
+    {
+     "id": "github-releases",
+     "label": "GitHub releases",
+     "url": "https://github.com/home-assistant/core/releases",
+     "fetched_at": "2026-12-01T06:30:00Z"
+    }
+   ],
+   "published_at": "2026-11-29T10:00:00Z",
+   "updated_at": "2026-11-29T10:00:00Z",
+   "discovered_at": "2026-12-01T06:30:00Z",
+   "last_seen_at": "2026-12-01T06:30:00Z",
+   "facts": {
+    "repo": "home-assistant/core",
+    "tag": "2026.12.0"
+   },
+   "category_hints": [],
+   "estimates": {},
+   "relevant_for": [],
+   "score": {
+    "total": 35,
+    "parts": [
+     {
+      "key": "actualiteit",
+      "points": 25,
+      "why": "laatste activiteit/publicatie 1 dagen geleden"
+     },
+     {
+      "key": "nieuwe_versie",
+      "points": 10,
+      "why": "nieuwe versie van een gevolgd project"
+     }
+    ]
+   },
+   "flags": [
+    "nieuw",
+    "nieuwe_versie"
+   ]
+  },
+  {
+   "id": "github:owner/energy-tool",
+   "title": "Energy-Tool is great",
+   "summary": "Hacker News-discussie (120 punten, 9 reacties).",
+   "url": "https://github.com/owner/energy-tool",
+   "kind": "discussion",
+   "categories": [
+    "homeassistant"
+   ],
+   "sources": [
+    {
+     "id": "hackernews",
+     "label": "Hacker News",
+     "url": "https://news.ycombinator.com/item?id=123",
+     "fetched_at": "2026-12-01T06:30:00Z"
+    }
+   ],
+   "published_at": "2026-11-30T20:00:00Z",
+   "updated_at": "2026-11-30T20:00:00Z",
+   "discovered_at": "2026-12-01T06:30:00Z",
+   "last_seen_at": "2026-12-01T06:30:00Z",
+   "facts": {
+    "hn_points": 120,
+    "hn_comments": 9
+   },
+   "category_hints": [
+    "homeassistant",
+    "energie",
+    "ai",
+    "homelab",
+    "data",
+    "klussen"
+   ],
+   "estimates": {},
+   "relevant_for": [
+    {
+     "id": "energiehuis",
+     "evidence": "trefwoorden in de brontekst: energy",
+     "basis": "schatting"
+    }
+   ],
+   "score": {
+    "total": 25,
+    "parts": [
+     {
+      "key": "actualiteit",
+      "points": 25,
+      "why": "laatste activiteit/publicatie 0 dagen geleden"
+     }
+    ]
+   },
+   "flags": [
+    "nieuw"
+   ]
+  },
+  {
+   "id": "url:home-assistant.io/blog/x",
+   "title": "Nieuw in HA",
+   "summary": "Tekst",
+   "url": "https://www.home-assistant.io/blog/x",
+   "kind": "article",
+   "categories": [
+    "homeassistant"
+   ],
+   "sources": [
+    {
+     "id": "ha-blog",
+     "label": "Home Assistant blog",
+     "url": "https://www.home-assistant.io/atom.xml",
+     "fetched_at": "2026-12-01T06:30:00Z"
+    }
+   ],
+   "published_at": "2026-11-30T10:00:00Z",
+   "updated_at": "2026-11-30T11:00:00Z",
+   "discovered_at": "2026-12-01T06:30:00Z",
+   "last_seen_at": "2026-12-01T06:30:00Z",
+   "facts": {},
+   "category_hints": [
+    "homeassistant"
+   ],
+   "estimates": {},
+   "relevant_for": [],
+   "score": {
+    "total": 25,
+    "parts": [
+     {
+      "key": "actualiteit",
+      "points": 25,
+      "why": "laatste activiteit/publicatie 0 dagen geleden"
+     }
+    ]
+   },
+   "flags": [
+    "nieuw"
+   ]
+  },
+  {
+   "id": "github:example/cutlist-pro",
+   "title": "example/cutlist-pro",
+   "summary": "Parametric cut list optimizer for woodworking projects, OpenSCAD export",
+   "url": "https://github.com/example/cutlist-pro",
+   "kind": "project",
+   "categories": [
+    "klussen"
+   ],
+   "sources": [
+    {
+     "id": "github-search",
+     "label": "GitHub-zoeken",
+     "url": "https://github.com/search?q=automation%20agency%20tools&type=repositories",
+     "fetched_at": "2026-12-01T06:30:00Z"
+    }
+   ],
+   "published_at": "2026-05-01T00:00:00Z",
+   "updated_at": "2025-02-01T00:00:00Z",
+   "discovered_at": "2026-12-01T06:30:00Z",
+   "last_seen_at": "2026-12-01T06:30:00Z",
+   "facts": {
+    "stars": 95,
+    "forks": 0,
+    "open_issues": 0,
+    "language": "Python",
+    "license": null,
+    "topics": [
+     "woodworking",
+     "cad"
+    ],
+    "archived": false,
+    "pushed_at": "2025-02-01T00:00:00Z",
+    "created_at": "2026-05-01T00:00:00Z",
+    "default_branch": null
+   },
+   "category_hints": [
+    "homeassistant",
+    "energie",
+    "ai",
+    "homelab",
+    "data",
+    "klussen",
+    "bbq",
+    "ondernemen"
+   ],
+   "estimates": {
+    "maturity": {
+     "value": "vroeg",
+     "basis": "95 sterren, 214 dagen oud"
+    },
+    "maintenance": {
+     "value": "verlaten",
+     "basis": "laatste activiteit 668 dagen geleden"
+    },
+    "license_class": {
+     "value": "onbekend",
+     "basis": "geen licentie gemeld door de bron"
+    }
+   },
+   "relevant_for": [
+    {
+     "id": "douglas",
+     "evidence": "trefwoorden in de brontekst: cad, parametric, cut list, woodworking",
+     "basis": "schatting"
+    },
+    {
+     "id": "bouw",
+     "evidence": "trefwoorden in de brontekst: cad",
+     "basis": "schatting"
+    }
+   ],
+   "score": {
+    "total": 23.2,
+    "parts": [
+     {
+      "key": "interesse",
+      "points": 40.0,
+      "why": "past bij klussen (parametric, cad, cut list, woodworking, openscad)"
+     },
+     {
+      "key": "actualiteit",
+      "points": 3,
+      "why": "laatste activiteit/publicatie 668 dagen geleden"
+     },
+     {
+      "key": "populariteit",
+      "points": 3.2,
+      "why": "95 sterren (wortelschaal, max 15)"
+     },
+     {
+      "key": "verlaten",
+      "points": -20,
+      "why": "laatste activiteit 668 dagen geleden"
+     },
+     {
+      "key": "licentie",
+      "points": -3,
+      "why": "geen licentie gemeld"
+     }
+    ]
+   },
+   "flags": [
+    "nieuw",
+    "verlaten"
+   ]
+  },
+  {
+   "id": "url:huggingface.co/org/model",
+   "title": "org/model",
+   "summary": "Model (text-generation), 100 downloads, 10 likes.",
+   "url": "https://huggingface.co/org/model",
+   "kind": "model",
+   "categories": [
+    "ai"
+   ],
+   "sources": [
+    {
+     "id": "huggingface",
+     "label": "Hugging Face",
+     "url": "https://huggingface.co/models?sort=trending",
+     "fetched_at": "2026-12-01T06:30:00Z"
+    }
+   ],
+   "published_at": null,
+   "updated_at": null,
+   "discovered_at": "2026-12-01T06:30:00Z",
+   "last_seen_at": "2026-12-01T06:30:00Z",
+   "facts": {
+    "likes": 10,
+    "downloads": 100,
+    "license": "apache-2.0",
+    "topics": [
+     "llm"
+    ]
+   },
+   "category_hints": [
+    "ai"
+   ],
+   "estimates": {
+    "license_class": {
+     "value": "open (permissief)",
+     "basis": "SPDX apache-2.0"
+    }
+   },
+   "relevant_for": [],
+   "score": {
+    "total": 23.0,
+    "parts": [
+     {
+      "key": "interesse",
+      "points": 23.0,
+      "why": "past bij ai (llm)"
+     }
+    ]
+   },
+   "flags": [
+    "nieuw"
+   ]
+  }
+ ]
+}
