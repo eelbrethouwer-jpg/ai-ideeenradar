@@ -45,7 +45,7 @@ def repo(name, stars=50, pushed="2026-11-30T10:00:00Z", **extra):
 class ModelTests(unittest.TestCase):
     def test_canonical_key_is_case_insensitive_and_strips_git(self):
         self.assertEqual(model.canonical_key("https://github.com/Owner/Repo"), model.canonical_key("https://github.com/owner/repo.git"))
-        self.assertEqual(model.canonical_key("https://Example.com/a/?utm=1#x"), "url:example.com/a")
+        self.assertEqual(model.canonical_key("https://Example.com/a/?utm_source=1#x"), "url:example.com/a")
 
     def test_untrusted_text_is_cleaned_and_unsafe_urls_rejected(self):
         self.assertEqual(model.clean_text("<script>x</script>Hallo\x00 wereld", 50), "x Hallo wereld")
@@ -216,3 +216,35 @@ class CategoryTests(unittest.TestCase):
         got = next(i for i in out["items"] if i["id"] == item["id"])
         self.assertEqual(got["categories"], ["bbq"])
         self.assertEqual(got["category_hints"], ["ai", "energie", "homelab"])
+
+
+class CodexRound1Tests(unittest.TestCase):
+    def test_identity_parameters_survive_in_the_canonical_key_but_tracking_does_not(self):
+        a = model.canonical_key("https://news.ycombinator.com/item?id=1")
+        b = model.canonical_key("https://news.ycombinator.com/item?id=2")
+        self.assertNotEqual(a, b)
+        self.assertEqual(model.canonical_key("https://Example.com/a?utm_source=x&id=7&fbclid=z#frag"), model.canonical_key("https://example.com/a/?id=7"))
+        self.assertEqual(model.canonical_key("https://example.com/p?b=2&a=1"), model.canonical_key("https://example.com/p?a=1&b=2"))
+
+    def test_hacs_failed_and_deferred_entries_are_retried_next_run(self):
+        base = {"https://raw.githubusercontent.com/hacs/default/master/integration": ["a/one"], "https://www.home-assistant.io/atom.xml": FeedTests.ATOM}
+        _, state = pipeline.run_pipeline(CONFIG, {}, FakeFetcher(base), NOW)
+        names = ["a/one", "c/two", "d/three"]
+        routes = {**base, "https://raw.githubusercontent.com/hacs/default/master/integration": names, "https://api.github.com/repos/d/three": repo("d/three")}  # c/two: opvragen mislukt
+        out1, state1 = pipeline.run_pipeline(CONFIG, state, FakeFetcher(routes), "2026-12-02T06:30:00Z")
+        self.assertTrue(any(i["id"] == "github:d/three" for i in out1["items"]))
+        self.assertNotIn("c/two", state1["hacs_known"], "mislukte opvraging blijft in de wachtrij")
+        routes["https://api.github.com/repos/c/two"] = repo("c/two")
+        out2, state2 = pipeline.run_pipeline(CONFIG, state1, FakeFetcher(routes), "2026-12-03T06:30:00Z")
+        self.assertTrue(any(i["id"] == "github:c/two" and i["facts"].get("hacs") for i in out2["items"]))
+        self.assertIn("c/two", state2["hacs_known"])
+
+    def test_hacs_additions_beyond_the_limit_are_deferred_not_lost(self):
+        cfg = json.loads((CONFIG / "sources.json").read_text())
+        many = [f"o/r{i}" for i in range(30)]
+        state = {"hacs_known": ["o/old"]}
+        routes = {"https://raw.githubusercontent.com/hacs/default/master/integration": ["o/old", *many], "https://www.home-assistant.io/atom.xml": FeedTests.ATOM, **{f"https://api.github.com/repos/{n}": repo(n) for n in many}}
+        _, s1 = pipeline.run_pipeline(CONFIG, state, FakeFetcher(routes), NOW)
+        self.assertEqual(len([n for n in many if n in s1["hacs_known"]]), 20)
+        _, s2 = pipeline.run_pipeline(CONFIG, s1, FakeFetcher(routes), "2026-12-02T06:30:00Z")
+        self.assertEqual(len([n for n in many if n in s2["hacs_known"]]), 30)

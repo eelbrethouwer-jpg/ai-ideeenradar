@@ -103,18 +103,22 @@ def hacs_new(fetcher, cfg: dict, ctx: dict) -> list[dict]:
     if not isinstance(data, list):
         raise FetchError("onverwachte HACS-lijst")
     names = [n for n in data if isinstance(n, str) and "/" in n and GITHUB_REPO.match(f"https://github.com/{n}")]
+    first_run = "hacs_known" not in ctx["state"]
     known = set(ctx["state"].get("hacs_known", []))
-    ctx["state"]["hacs_known"] = sorted(set(names) | known)[-5000:]
-    if not known:
+    if first_run:  # eerste run: alleen de basislijn vastleggen (geen stortvloed)
+        ctx["state"]["hacs_known"] = sorted(names)[-5000:]
         return []
     items: list[dict] = []
+    # Een naam telt pas als "gezien" nadat hij is verwerkt. Mislukte opvragingen en toevoegingen boven de limiet blijven in de wachtrij voor de volgende run.
     for name in [n for n in names if n not in known][: cfg.get("max_new", 20)]:
         try:
             raw = fetcher.json(f"{API}/repos/{name}")
         except FetchError:
             continue
+        known.add(name)
         item = repo_item(raw, "homeassistant", cfg["id"], "HACS (nieuw in de lijst)", cfg["url"], ctx["now"])
         if item:
             item["facts"]["hacs"] = True
             items.append(item)
+    ctx["state"]["hacs_known"] = sorted(known)[-5000:]
     return items
