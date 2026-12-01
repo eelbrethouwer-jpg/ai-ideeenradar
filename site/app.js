@@ -47,11 +47,20 @@ function renderCard(project) {
   const tag = document.createElement('span');
   tag.className = 'tag';
   tag.textContent = project.category;
+  const tags = document.createElement('span');
+  tags.className = 'tags';
+  tags.append(tag);
+  if (project.new) {
+    const newTag = document.createElement('span');
+    newTag.className = 'new-tag';
+    newTag.textContent = 'Nieuw op radar';
+    tags.append(newTag);
+  }
   const stars = document.createElement('span');
   stars.className = 'stars';
   stars.setAttribute('aria-label', `${Number(project.stars).toLocaleString('nl-NL')} sterren op GitHub`);
   stars.textContent = Number(project.stars).toLocaleString('nl-NL');
-  top.append(tag, stars);
+  top.append(tags, stars);
   const title = document.createElement('h3');
   title.textContent = project.name;
   const description = document.createElement('p');
