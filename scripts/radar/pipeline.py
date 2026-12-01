@@ -94,7 +94,10 @@ def run_pipeline(config_dir: Path, state: dict, fetcher: Fetcher, now: str) -> t
     output_items = []
     for item in known.values():
         found = scoring.tag_categories(item, interests["categories"])
-        item["categories"] = list(dict.fromkeys([*item.get("categories", []), *[c["id"] for c in found]]))
+        # Categorieën komen uit trefwoordbewijs in de brontekst. De zoekopdracht waarmee het item is gevonden telt alleen als aanwijzing
+        # wanneer er geen trefwoord past (anders zou een item door elke zoekopdracht in alle categorieën belanden).
+        item["category_hints"] = list(dict.fromkeys([*item.get("category_hints", []), *item.get("categories", [])]))
+        item["categories"] = [c["id"] for c in found] or item["category_hints"][:1]
         item["estimates"] = scoring.estimates(item, now)
         item["relevant_for"] = scoring.relevant_projects(item, projects["projects"])
         item["score"] = scoring.score(item, found, now)

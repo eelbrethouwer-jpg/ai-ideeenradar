@@ -205,3 +205,14 @@ class PipelineTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CategoryTests(unittest.TestCase):
+    def test_categories_follow_keyword_evidence_not_every_search_that_found_the_item(self):
+        item = model.new_item(url="https://github.com/a/b", title="a/b", summary="kamado bbq temperature prediction", kind="project", source_id="github-search", source_label="s",
+                              source_url="https://github.com/search", now=NOW, category="ai", facts={"topics": []})
+        item["categories"] = ["ai", "energie", "homelab"]  # gevonden door drie zoekopdrachten
+        out, _ = pipeline.run_pipeline(CONFIG, {"items": {item["id"]: item}}, FakeFetcher({"https://www.home-assistant.io/atom.xml": FeedTests.ATOM}), NOW)
+        got = next(i for i in out["items"] if i["id"] == item["id"])
+        self.assertEqual(got["categories"], ["bbq"])
+        self.assertEqual(got["category_hints"], ["ai", "energie", "homelab"])
