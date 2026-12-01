@@ -268,3 +268,12 @@ class CodexRound2Tests(unittest.TestCase):
             handler.redirect_request(request, None, 302, "Found", {}, "http://api.github.com/x")
         ok = handler.redirect_request(request, None, 302, "Found", {}, "https://api.github.com/y")
         self.assertIsNotNone(ok)
+
+
+class CodexRound3Tests(unittest.TestCase):
+    def test_github_repo_with_fragment_or_tracking_gets_the_same_key_as_the_plain_url(self):
+        plain = model.canonical_key("https://github.com/Owner/Repo")
+        self.assertEqual(plain, "github:owner/repo")
+        for variant in ("https://github.com/Owner/Repo#readme", "https://github.com/Owner/Repo?utm_source=hn", "https://github.com/owner/repo/?ref=x&utm_medium=y#top", "https://github.com/owner/repo.git"):
+            self.assertEqual(model.canonical_key(variant), plain, variant)
+        self.assertNotEqual(model.canonical_key("https://github.com/owner/repo?tab=readme"), plain, "identiteitsparameters blijven een andere pagina")
