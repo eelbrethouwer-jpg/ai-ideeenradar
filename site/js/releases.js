@@ -12,7 +12,9 @@ export function parseRelease(repo, raw) {
   return { repo, tag: raw.tag_name.slice(0, 80), name: typeof raw.name === 'string' ? raw.name.slice(0, 120) : '', published_at: new Date(published).toISOString(), url };
 }
 
-export async function checkReleases(repos, { fetchFn = fetch, storage = globalThis.localStorage, now = Date.now() } = {}) {
+const safeStorage = () => { try { return globalThis.localStorage; } catch { return null; } };  // toegang kan een SecurityError geven
+
+export async function checkReleases(repos, { fetchFn = fetch, storage = safeStorage(), now = Date.now() } = {}) {
   let cache = {};
   try { cache = JSON.parse(storage?.getItem(CACHE_KEY) ?? '{}') ?? {}; } catch { cache = {}; }
   const out = [];

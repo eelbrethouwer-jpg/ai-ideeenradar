@@ -65,8 +65,8 @@ test('ranking: uitleg per onderdeel; categorie uit of geblokkeerd trefwoord verb
 test('feedback verbetert aantoonbaar toekomstige aanbevelingen (meer/minder verschuift scores en volgorde)', () => {
   const homelab = byTitle('homelab-monitor'); const s0 = emptyState();
   const fb = (item, value) => ({ value, at: NOW, categories: item.categories, source: item.sources[0].id, project: '' });
-  const more = emptyState(); more.feedback.x1 = fb(homelab, 'meer'); more.feedback.x2 = fb(homelab, 'meer'); more.feedback.x3 = fb(homelab, 'voor_project');
-  const less = emptyState(); less.feedback.y1 = fb(homelab, 'minder'); less.feedback.y2 = fb(homelab, 'niet_relevant');
+  const more = emptyState(); more.feedback['github:x/1'] = fb(homelab, 'meer'); more.feedback['github:x/2'] = fb(homelab, 'meer'); more.feedback['github:x/3'] = fb(homelab, 'voor_project');
+  const less = emptyState(); less.feedback['github:y/1'] = fb(homelab, 'minder'); less.feedback['github:y/2'] = fb(homelab, 'niet_relevant');
   assert.ok(personalScore(homelab, more).total > personalScore(homelab, s0).total, 'meer hiervan → hoger');
   assert.ok(personalScore(homelab, less).total < personalScore(homelab, s0).total, 'minder hiervan → lager');
   assert.ok(personalScore(homelab, more).parts.some((p) => p.key === 'feedback_categorie' && /feedback/.test(p.why)), 'met uitleg');
@@ -135,3 +135,35 @@ test('releases: alleen geldige release, geen concept/pre-release, cache van 6 uu
 });
 
 test('format: onbekende datum blijft onbekend', () => { assert.equal(formatDate(null), 'onbekend'); assert.equal(formatDate('gisteren'), 'onbekend'); assert.equal(age(undefined), 'onbekend'); });
+
+test('store: canonieke sleutels uit de pijplijn (query, %-codering) blijven bewaard; gevaarlijke sleutels niet (Codex P2)', () => {
+  const ids = ['url:news.ycombinator.com/item?id=123', 'url:example.com/a%20b?x=1&y=2', 'github:owner/repo'];
+  const s = normalize({ backlog: Object.fromEntries(ids.map((id) => [id, { status: 'bewaard', snapshot: { title: 't' } }])), feedback: Object.fromEntries(ids.map((id) => [id, { value: 'meer', categories: [], source: '' }])) });
+  for (const id of ids) { assert.ok(s.backlog[id], id); assert.ok(s.feedback[id], id); }
+  const bad = normalize(JSON.parse('{"backlog": {"__proto__": {"status":"bewaard"}, "constructor": {"status":"bewaard"}, "url:a b": {"status":"bewaard"}, "github:<x>": {"status":"bewaard"}}}'));
+  assert.deepEqual(Object.keys(bad.backlog), []); assert.equal(({}).status, undefined);
+  const st = createStore(mem()); const hn = { id: ids[0], title: 'HN', url: 'https://news.ycombinator.com/item?id=123', summary: '', kind: 'discussion' };
+  st.update((x) => setStatus(x, hn, 'interessant', NOW)); assert.equal(st.get().backlog[ids[0]].status, 'interessant', 'opslaan werkt voor een item met query in de sleutel');
+});
+
+test('eigen categorie: uitzetten, ander trefwoord en prioriteit werken door in de score (Codex P2)', () => {
+  const item = byTitle('homelab-monitor');
+  const mk = (over = {}) => { const s = emptyState(); s.profile.custom = [{ id: 'eigen-x', label: 'Mijn lab', keywords: ['tailscale'] }]; Object.assign(s.profile.categories, over); return s; };
+  assert.ok(personalScore(item, mk()).parts.some((p) => p.key === 'eigen_trefwoorden'), 'trefwoord telt');
+  assert.ok(!personalScore(item, mk({ 'eigen-x': { enabled: false, priority: 1, keywords: [] } })).parts.some((p) => p.key === 'eigen_trefwoorden'), 'uitgezet: geen boost');
+  const swapped = mk(); swapped.profile.custom[0].keywords = ['onbestaand'];
+  assert.ok(!personalScore(item, swapped).parts.some((p) => p.key === 'eigen_trefwoorden'), 'oud trefwoord telt niet meer');
+  swapped.profile.custom[0].keywords = ['docker']; assert.ok(personalScore(item, swapped).parts.some((p) => p.key === 'eigen_trefwoorden'), 'nieuw trefwoord telt');
+  const hi = mk({ 'eigen-x': { enabled: true, priority: 3, keywords: [] } });
+  assert.ok(personalScore(item, hi).total > personalScore(item, mk()).total && personalScore(item, hi).parts.some((p) => p.key === 'prioriteit'), 'prioriteit telt');
+});
+
+test('releases: een localStorage die een uitzondering geeft laat de controle niet vastlopen (Codex P2)', async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('SecurityError'); } });
+  try {
+    const fetchFn = async () => ({ ok: true, status: 200, json: async () => ({ tag_name: 'v1', published_at: '2026-11-30T10:00:00Z', html_url: 'https://github.com/o/r/releases/tag/v1' }) });
+    const r = await checkReleases(['o/r'], { fetchFn });
+    assert.equal(r[0].tag, 'v1');
+  } finally { if (original) Object.defineProperty(globalThis, 'localStorage', original); else delete globalThis.localStorage; }
+});

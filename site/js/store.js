@@ -8,7 +8,8 @@ export const FEEDBACK = ['meer', 'minder', 'niet_relevant', 'al_bekend', 'voor_p
 export const FEEDBACK_LABELS = { meer: 'Meer hiervan', minder: 'Minder hiervan', niet_relevant: 'Niet relevant', al_bekend: 'Al bekend', voor_project: 'Interessant voor een project' };
 const MAX_NOTE = 4000;
 const MAX_ITEMS = 2000;
-const ID = /^[a-z0-9:_./@+#-]{1,200}$/i;
+// Sleutels uit de pijplijn: `github:eigenaar/repo` of `url:host/pad?id=1` (met query en %-codering). Het voorvoegsel sluit sleutels als `__proto__` uit.
+const ID = /^(?:github|url):[^\s<>"'`\\]{1,300}$/;
 const CATEGORY_ID = /^[a-z0-9_-]{1,40}$/;
 
 export const emptyState = () => ({

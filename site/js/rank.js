@@ -40,18 +40,22 @@ export function personalScore(item, personal, weights = learnedWeights(personal.
   const profileCats = personal.profile.categories;
   const enabledCats = itemCats.filter((c) => profileCats[c]?.enabled !== false);
   if (itemCats.length && !enabledCats.length) hidden ??= 'Alle categorieën van dit item staan uit';
+  // Eigen categorieën: aan/uit en prioriteit komen uit dezelfde instellingen als bij de andere categorieën; de trefwoorden staan in de categorie zelf.
+  const activeCustom = personal.profile.custom.filter((c) => profileCats[c.id]?.enabled !== false);
+  const customHits = activeCustom.map((c) => ({ c, hits: c.keywords.filter((k) => hasWord(text, k)) })).filter((x) => x.hits.length);
+  const extras = [];
   if (enabledCats.length) {
     const best = enabledCats.reduce((a, c) => ((profileCats[c]?.priority ?? 1) > (profileCats[a]?.priority ?? 1) ? c : a));
     const pr = profileCats[best]?.priority ?? 1;
     if (pr !== 1) parts.push({ key: 'prioriteit', points: PRIORITY_POINTS[pr], why: `je prioriteit voor ${best} is ${['laag', 'normaal', 'hoog', 'zeer hoog'][pr]}` });
-    const extras = [];
     for (const c of enabledCats) for (const k of profileCats[c]?.keywords ?? []) if (hasWord(text, k)) extras.push(k);
-    for (const c of personal.profile.custom) for (const k of c.keywords) if (hasWord(text, k) && !extras.includes(k)) extras.push(k);
-    if (extras.length) parts.push({ key: 'eigen_trefwoorden', points: Math.min(15, 6 + 3 * extras.length), why: `eigen trefwoorden: ${extras.slice(0, 4).join(', ')}` });
-  } else if (!itemCats.length) {
-    const extras = personal.profile.custom.flatMap((c) => c.keywords).filter((k) => hasWord(text, k));
-    if (extras.length) parts.push({ key: 'eigen_trefwoorden', points: Math.min(15, 6 + 3 * extras.length), why: `eigen trefwoorden: ${extras.slice(0, 4).join(', ')}` });
   }
+  for (const { c, hits } of customHits) {
+    extras.push(...hits.filter((k) => !extras.includes(k)));
+    const pr = profileCats[c.id]?.priority ?? 1;
+    if (pr !== 1) parts.push({ key: 'prioriteit', points: PRIORITY_POINTS[pr], why: `je prioriteit voor ${c.label} is ${['laag', 'normaal', 'hoog', 'zeer hoog'][pr]}` });
+  }
+  if (extras.length) parts.push({ key: 'eigen_trefwoorden', points: Math.min(15, 6 + 3 * extras.length), why: `eigen trefwoorden: ${extras.slice(0, 4).join(', ')}` });
   const catEffects = itemCats.map((c) => weights.category[c]).filter(Boolean);
   if (catEffects.length) {
     const best = catEffects.reduce((a, c) => (Math.abs(c.points) > Math.abs(a.points) ? c : a));
