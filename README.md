@@ -5,6 +5,7 @@ Een openbare GitHub Pages-pagina met dagelijks ververste kandidaten voor nieuwe 
 ## Werking
 
 - GitHub Actions zoekt dagelijks naar recente projecten in vijf thema's: huis, energie, planning, lokaal AI en maken.
+- De pagina geeft voorrang aan projecten die nog niet eerder zijn getoond. De gebruikte historielijst bevat alleen openbare GitHub-links.
 - De taak bouwt een statische momentopname en publiceert die via GitHub Pages. Er worden geen gevonden repositories gekloond of uitgevoerd.
 - De pagina linkt uitsluitend naar GitHub-repositories. De bezoeker kan een idee openen of een vooraf ingevuld GitHub Issue starten om het te bespreken.
 - Toepassing in een andere repository gebeurt pas na een afzonderlijke keuze en beoordeling.
