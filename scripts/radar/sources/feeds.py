@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import re
 import urllib.parse
 import xml.etree.ElementTree as ET
+from xml.parsers import expat
 from datetime import datetime, timedelta
 
 from ..fetch import FetchError
@@ -13,9 +13,26 @@ from ..model import new_item, parse_date
 ATOM = "{http://www.w3.org/2005/Atom}"
 
 
-def parse_feed(data: bytes) -> list[dict]:
-    if re.search(rb"<!(DOCTYPE|ENTITY)", data[:4096] + data[-4096:], re.I) or re.search(rb"<!ENTITY", data, re.I):
+def _refuse_dtd(data: bytes) -> None:
+    """Laat de XML-parser zelf bepalen wat een DOCTYPE/ENTITY is (geen reguliere expressies: die zijn te omzeilen met processing instructions of CDATA).
+    Tekst als "<!ENTITY" binnen CDATA of commentaar is geen declaratie en wordt dus niet geweigerd; een echte DTD altijd."""
+    parser = expat.ParserCreate()
+
+    def refuse(*_args):
         raise FetchError("feed met DOCTYPE/ENTITY geweigerd")
+
+    parser.StartDoctypeDeclHandler = refuse
+    parser.EntityDeclHandler = refuse
+    try:
+        parser.Parse(data, True)
+    except FetchError:
+        raise
+    except expat.ExpatError as error:
+        raise FetchError("ongeldige XML") from error
+
+
+def parse_feed(data: bytes) -> list[dict]:
+    _refuse_dtd(data)
     try:
         root = ET.fromstring(data)
     except ET.ParseError as error:
