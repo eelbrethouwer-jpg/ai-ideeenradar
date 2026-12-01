@@ -17,13 +17,14 @@ Tabbladen: **Vandaag** (compacte briefing: top 5, nieuw sinds je laatste bezoek,
 
 - Bronnen (`config/sources.json`, alleen officiële API's/feeds, host-allowlist): GitHub-zoeken, GitHub-releases (volglijst `config/follow.json`), nieuwe HACS-integraties, Hacker News, Hugging Face, arXiv, RSS (Home Assistant, GitHub Blog). Reddit staat bewust uit.
 - Elke ontdekking: ≥ 1 bron-URL, `published_at` / `updated_at` / `discovered_at` apart, `facts` ≠ `estimates`, ontdubbeld (canonieke sleutel), transparante score met uitleg, en `relevant_for` (eigen projecten, met trefwoordbewijs).
-- Robuust: elke bron geïsoleerd, bronstatus zichtbaar in de pagina, bij totale uitval blijft de vorige publicatie staan; staat op de `data`-branch (bot-commit); gegevens ouder dan 48 uur worden als verouderd getoond.
+- Robuust: elke bron geïsoleerd; per bron `ok`, `partial` (een deel van de aanroepen mislukte, met aantallen) of `failed`, zichtbaar in de pagina; bij totale uitval blijft de vorige publicatie staan; gegevens ouder dan 48 uur worden als verouderd getoond.
+- **Staat (`data`-branch)**: `state.json` + `meta.json`. Een echte eerste installatie (lege/nieuwe branch) is iets anders dan *ontbrekende*, *corrupte*, *onleesbare* of *nieuwere* data: die laatste vier laten de run **falen** (geen stille reset). Een bewuste reset kan alleen via *Run workflow → reset_state* (niet voor een nieuwere schemaversie). Netwerkfouten bij het ophalen van de branch stoppen de run (nooit "dan maar leeg beginnen").
 - Interesses en eigen projecten: `config/interests.json`, `config/projects.json` (openbare standaard; persoonlijke weging blijft in de browser).
-- Planning: dagelijks rond 06:40 Europe/Amsterdam (twee cron-tijden + tijdcontrole, GitHub kan vertragen); handmatig via *Actions → Run workflow*.
+- Planning (inhaalstrategie): drie cron-tijden (03:40, 04:40, 05:40 UTC). Een geplande run slaat alleen over als de publicatie van **vandaag** (Amsterdamse dag) al *geslaagd* is; de markering wordt pas gezet na een geslaagde deployment. Een vertraagde of gemiste run wordt dus ingehaald en een dubbele dagelijkse run komt niet voor. Doel: klaar vóór 07:00 Amsterdam; dat is *best effort* (GitHub kan vertragen), de pagina toont altijd de werkelijke momentopname. Handmatig via *Actions → Run workflow*.
 
 ## Tests
 ```bash
-python3 -m unittest discover -s tests            # pijplijn, met nep-netwerk
+python3 -m unittest discover -s tests            # pijplijn en staat, met nep-netwerk
 node --test tests/js/*.test.mjs                   # persoonlijke staat, ranking, prompts, data
 npm i --no-save playwright@1.63.0 axe-core@4.10.2 && npx playwright install chromium
 node tests/browser/ui.spec.mjs                    # interface: mobiel, axe, import/export, feedback

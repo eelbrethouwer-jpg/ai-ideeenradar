@@ -20,44 +20,29 @@ export function validateItem(i) {
   };
 }
 
-/** Oude projects.json (schema 1) → items, zodat de pagina blijft werken totdat de eerste run van de nieuwe pijplijn is geweest. */
-export function legacyToItems(data) {
-  const seen = new Set();
-  const items = [];
-  for (const p of Array.isArray(data?.projects) ? data.projects : []) {
-    if (!/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/?$/.test(p?.url ?? '')) continue;
-    const id = `github:${p.url.split('github.com/')[1].replace(/\/$/, '').toLowerCase()}`;
-    if (seen.has(id)) continue; seen.add(id);
-    const item = validateItem({ id, title: p.name, summary: p.description, url: p.url, kind: 'project', categories: [], sources: [{ id: 'legacy', label: 'GitHub', url: p.url }],
-      published_at: p.created_at || null, updated_at: p.updated_at || null, discovered_at: data.updated_at || '', facts: { stars: p.stars, license: p.license ?? null }, score: { total: 20, parts: [{ key: 'oude_lijst', points: 20, why: 'afkomstig uit de vorige (eenvoudige) verzameling' }] }, flags: p.new ? ['nieuw'] : [] });
-    if (item) items.push(item);
-  }
-  return items;
-}
-
 export function isStale(generatedAt, now = Date.now()) {
   const t = Date.parse(generatedAt ?? '');
   return Number.isNaN(t) || now - t > STALE_HOURS * 3600000;
 }
 
 export async function loadData(fetchFn = fetch, now = Date.now()) {
+  const empty = { items: [], categories: [], projects: [], sources: [], generatedAt: null, stale: true, state: null };
   try {
     const res = await fetchFn('data/items.json', { cache: 'no-store' });
-    if (res.ok) {
-      const raw = await res.json();
-      if (raw && raw.schema === 2 && Array.isArray(raw.items)) {
-        const items = raw.items.map(validateItem).filter(Boolean);
-        return { items, categories: (raw.categories ?? []).filter((c) => c && typeof c.id === 'string' && typeof c.label === 'string'), projects: raw.projects ?? [], sources: raw.sources ?? [], generatedAt: raw.generated_at ?? null, stale: isStale(raw.generated_at, now), legacy: false, error: null };
-      }
-    }
-  } catch { /* val terug op de oude lijst */ }
-  try {
-    const res = await fetchFn('data/projects.json', { cache: 'no-store' });
-    if (!res.ok) throw new Error('niet beschikbaar');
+    if (!res.ok) return { ...empty, error: res.status === 404 ? 'Er is nog geen publicatie met ontdekkingen. De eerste dagelijkse verzameling moet nog draaien.' : 'De gegevens konden niet worden geladen. Probeer het later opnieuw.' };
     const raw = await res.json();
-    const items = legacyToItems(raw);
-    return { items, categories: [], projects: [], sources: [], generatedAt: raw.updated_at ?? null, stale: isStale(raw.updated_at, now), legacy: true, error: null };
+    if (!raw || raw.schema !== 2 || !Array.isArray(raw.items)) return { ...empty, error: 'De gegevens hebben een onbekend formaat (verwacht schema 2). De pagina toont daarom niets in plaats van iets onbetrouwbaars.' };
+    const items = raw.items.map(validateItem).filter(Boolean);
+    return { items, categories: (raw.categories ?? []).filter((c) => c && typeof c.id === 'string' && typeof c.label === 'string'), projects: raw.projects ?? [], sources: normalizeSources(raw.sources), generatedAt: raw.generated_at ?? null, stale: isStale(raw.generated_at, now), state: raw.state_kind ?? null, error: null };
   } catch {
-    return { items: [], categories: [], projects: [], sources: [], generatedAt: null, stale: true, legacy: false, error: 'De gegevens konden niet worden geladen. Probeer het later opnieuw.' };
+    return { ...empty, error: 'De gegevens konden niet worden geladen. Probeer het later opnieuw.' };
   }
+}
+
+/** Bronstatus uit de pijplijn: ok | partial | failed | disabled. Oudere uitvoer met alleen `ok` wordt vertaald. */
+export function normalizeSources(list) {
+  return (Array.isArray(list) ? list : []).filter((s) => s && typeof s.id === 'string').map((s) => {
+    const state = ['ok', 'partial', 'failed', 'disabled'].includes(s.state) ? s.state : s.ok === null ? 'disabled' : s.ok === false ? 'failed' : 'ok';
+    return { id: s.id.slice(0, 40), state, count: Number(s.count) || 0, calls: Number(s.calls) || 0, failedCalls: Number(s.failed_calls) || 0, error: typeof s.error === 'string' ? s.error.slice(0, 160) : null };
+  });
 }

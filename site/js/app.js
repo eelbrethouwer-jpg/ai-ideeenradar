@@ -9,7 +9,7 @@ import { checkReleases } from './releases.js';
 const store = createStore();
 const ROUTES = [['vandaag', 'Vandaag'], ['ontdekken', 'Ontdekken'], ['ideeen', 'Mijn ideeën'], ['projecten', 'Projecten'], ['volgen', 'Volgen'], ['instellingen', 'Instellingen']];
 const ui = { query: '', category: 'alle', kind: 'alle', onlyNew: false, sort: 'relevantie', shown: 30, status: 'alle', compare: [], open: new Set(), releases: null, releaseBusy: false, notice: '' };
-let data = { items: [], categories: [], projects: [], sources: [], generatedAt: null, stale: true, legacy: false, error: null };
+let data = { items: [], categories: [], projects: [], sources: [], generatedAt: null, stale: true, state: null, error: null };
 const $ = (id) => document.getElementById(id);
 const nowIso = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
 const route = () => { const r = (location.hash || '#/vandaag').replace('#/', ''); return ROUTES.some(([id]) => id === r) ? r : 'vandaag'; };
@@ -105,10 +105,10 @@ function savedRow(b) { return h('article', { class: 'card compact' }, h('h3', {}
 function banner() {
   const msgs = [];
   if (data.error) msgs.push(['warn', data.error]);
-  else if (data.legacy) msgs.push(['info', 'De vernieuwde verzameling heeft nog niet gedraaid; dit is de eenvoudige lijst van vorige keer.']);
-  if (!data.error && data.stale) msgs.push(['warn', `Gegevens zijn verouderd (laatste momentopname: ${data.generatedAt ? formatDateTime(data.generatedAt) : 'onbekend'}).`]);
-  const failed = data.sources.filter((s) => s.ok === false);
-  if (failed.length) msgs.push(['info', `Niet alle bronnen leverden: ${failed.map((s) => s.id).join(', ')}. De rest is wel bijgewerkt.`]);
+  if (!data.error && data.stale) msgs.push(['warn', `Gegevens zijn verouderd (laatste momentopname: ${data.generatedAt ? formatDateTime(data.generatedAt) : 'onbekend'}). De dagelijkse verzameling is mogelijk vertraagd of mislukt.`]);
+  const failed = data.sources.filter((s) => s.state === 'failed'), partial = data.sources.filter((s) => s.state === 'partial');
+  if (failed.length) msgs.push(['warn', `Bronnen die niets leverden: ${failed.map((s) => s.id).join(', ')}. Wat je ziet komt van de overige bronnen.`]);
+  if (partial.length) msgs.push(['info', `Bronnen met deels mislukte aanroepen: ${partial.map((s) => `${s.id} (${s.failedCalls} van ${s.calls})`).join(', ')}. Mogelijk ontbreekt een deel van de resultaten.`]);
   if (!store.isPersisted()) msgs.push(['warn', 'Je keuzes kunnen in deze browser niet worden bewaard (privémodus?). Exporteer ze via Instellingen.']);
   if (store.wasCorrupt()) msgs.push(['warn', 'Eerder bewaarde persoonlijke gegevens waren onleesbaar en zijn genegeerd.']);
   return msgs.length ? h('div', { class: 'banners', attrs: { role: 'status' } }, ...msgs.map(([k, t]) => h('p', { class: 'banner ' + k, text: t }))) : null;
@@ -249,7 +249,7 @@ function viewInstellingen() {
     h('section', { class: 'block' }, h('h2', { text: 'Weergave en terugknop' }), h('div', { class: 'row' }, h('label', {}, 'Thema ', theme), h('label', {}, 'HomeHub-adres ', home))),
     h('section', { class: 'block' }, h('h2', { text: 'Je gegevens' }), h('p', { class: 'hint', text: 'Alles staat alleen in deze browser; er is geen account en er wordt niets naar een server gestuurd. Maak een export om te bewaren of naar een ander apparaat te verplaatsen.' }), h('div', { class: 'row' }, exportBtn, h('label', { class: 'btn' }, 'Importeer ', file), reset)),
     h('section', { class: 'block' }, h('h2', { text: 'Bronnen en actualiteit' }), h('p', { text: `Laatste momentopname: ${data.generatedAt ? formatDateTime(data.generatedAt) : 'onbekend'} (${data.generatedAt ? age(data.generatedAt) : ''}).` }),
-      data.sources.length ? h('ul', { class: 'plain' }, ...data.sources.map((s) => h('li', { text: `${s.id}: ${s.ok === null ? 'uitgeschakeld' : s.ok ? `${s.count} items` : `mislukt (${s.error})`}` }))) : h('p', { class: 'hint', text: 'Geen bronstatus beschikbaar.' }),
+      data.sources.length ? h('ul', { class: 'plain' }, ...data.sources.map((s) => h('li', { text: `${s.id}: ${s.state === 'disabled' ? 'uitgeschakeld' : s.state === 'ok' ? `${s.count} items` : s.state === 'partial' ? `${s.count} items, deels mislukt (${s.failedCalls} van ${s.calls} aanroepen)` : `mislukt (${s.error})`}` }))) : h('p', { class: 'hint', text: 'Geen bronstatus beschikbaar.' }),
       h('p', { class: 'hint', text: 'Een vermelding is een ontdekking, geen veiligheidsbeoordeling of aanbeveling om code uit te voeren. Feiten komen uit de bron; schattingen zijn regelgebaseerd; er is geen AI gebruikt om informatie te verzinnen.' })));
 }
 

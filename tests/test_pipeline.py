@@ -289,3 +289,139 @@ class CodexRound3Tests(unittest.TestCase):
         for variant in ("https://github.com/Owner/Repo#readme", "https://github.com/Owner/Repo?utm_source=hn", "https://github.com/owner/repo/?ref=x&utm_medium=y#top", "https://github.com/owner/repo.git"):
             self.assertEqual(model.canonical_key(variant), plain, variant)
         self.assertNotEqual(model.canonical_key("https://github.com/owner/repo?tab=readme"), plain, "identiteitsparameters blijven een andere pagina")
+
+
+import tempfile  # noqa: E402
+
+from radar import state as st  # noqa: E402
+
+
+class StateIntegrityTests(unittest.TestCase):
+    def dir(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        return Path(d.name)
+
+    def test_first_install_must_be_announced_an_empty_existing_branch_is_never_new(self):
+        d = self.dir()
+        self.assertEqual(st.load_state(d, first_install=True)[2], "new")
+        (d / ".git").mkdir()
+        self.assertEqual(st.load_state(d, first_install=True)[2], "new")
+        self.assertEqual(st.load_state(d / "bestaat-niet", first_install=True)[2], "new")
+        for path in (d, d / "bestaat-niet"):
+            with self.assertRaises(st.StateError) as c:
+                st.load_state(path)  # branch bestaat maar is leeg (of map ontbreekt): geen eerste installatie
+            self.assertEqual(c.exception.kind, "missing")
+        self.assertEqual(st.load_state(d, allow_reset=True)[2], "reset")
+
+    def test_missing_corrupt_and_newer_state_are_never_silently_replaced(self):
+        d = self.dir()
+        (d / "meta.json").write_text("{}")
+        with self.assertRaises(st.StateError) as c:
+            st.load_state(d)
+        self.assertEqual(c.exception.kind, "missing", "meta zonder state = data kwijt, geen eerste installatie")
+        (d / "state.json").write_text("{kapot")
+        with self.assertRaises(st.StateError) as c:
+            st.load_state(d)
+        self.assertEqual(c.exception.kind, "corrupt")
+        for body, kind in (("[]", "corrupt"), ('{"release_tags": {"a/b": "v1"}}', "corrupt"), ('{"items": null}', "corrupt"), ('{"items": []}', "corrupt"), ('{"items": {"a": {"id": "b"}}}', "corrupt"), ('{"state_schema": 99, "items": {}}', "schema_newer"), ('{"state_schema": "x", "items": {}}', "corrupt")):
+            (d / "state.json").write_text(body)
+            with self.assertRaises(st.StateError) as c:
+                st.load_state(d)
+            self.assertEqual(c.exception.kind, kind, body)
+
+    def test_old_state_without_schema_field_still_loads_and_reset_needs_explicit_permission(self):
+        d = self.dir()
+        (d / "state.json").write_text('{"items": {}, "release_tags": {"a/b": "v1"}}')
+        state, _, kind = st.load_state(d)
+        self.assertEqual(kind, "ok"); self.assertEqual(state["release_tags"], {"a/b": "v1"})
+        (d / "state.json").write_text("{kapot")
+        self.assertEqual(st.load_state(d, allow_reset=True)[2], "reset")
+        (d / "state.json").write_text('{"state_schema": 99, "items": {}}')
+        with self.assertRaises(st.StateError):
+            st.load_state(d, allow_reset=True)  # een nieuwere staat wordt nooit overschreven, ook niet met toestemming
+
+    def test_save_roundtrip_is_atomic_and_marks_success_separately(self):
+        d = self.dir()
+        item = model.new_item(url="https://github.com/a/b", title="a/b", summary="x", kind="project", source_id="s", source_label="s", source_url="https://github.com/s", now=NOW)
+        st.save_state(d, {"items": {item["id"]: item}}, {}, NOW)
+        self.assertFalse(list(d.glob("*.tmp")))
+        state, meta, kind = st.load_state(d)
+        self.assertEqual(kind, "ok"); self.assertEqual(meta["runs"], 1); self.assertNotIn("last_success_day", meta, "pas na een geslaagde publicatie")
+        self.assertEqual(meta["last_collected_day"], "2026-12-01")
+        st.mark_success(d, "2026-12-01T06:40:00Z")
+        self.assertEqual(st.load_state(d)[1]["last_success_day"], "2026-12-01")
+        self.assertEqual(st.load_state(d)[0]["items"][item["id"]]["id"], item["id"], "state.json blijft onaangeroerd")
+
+    def test_amsterdam_day_follows_local_midnight_and_summer_time(self):
+        self.assertEqual(st.amsterdam_day("2026-12-01T22:30:00Z"), "2026-12-01")
+        self.assertEqual(st.amsterdam_day("2026-12-01T23:30:00Z"), "2026-12-02")
+        self.assertEqual(st.amsterdam_day("2026-07-01T21:30:00Z"), "2026-07-01")
+        self.assertEqual(st.amsterdam_day("2026-07-01T22:30:00Z"), "2026-07-02")
+
+    def test_catch_up_schedule_runs_until_today_is_done_and_never_twice(self):
+        meta = {"last_success_day": "2026-11-30"}
+        self.assertTrue(st.should_run(meta, "2026-12-01T03:40:00Z", "schedule")[0])
+        self.assertTrue(st.should_run(meta, "2026-12-01T08:10:00Z", "schedule")[0], "een vertraagde run buiten het bedoelde uur wordt NIET overgeslagen")
+        self.assertFalse(st.should_run({"last_success_day": "2026-12-01"}, "2026-12-01T05:40:00Z", "schedule")[0], "al geslaagd vandaag: geen dubbele run")
+        self.assertTrue(st.should_run({}, "2026-12-01T05:40:00Z", "schedule")[0])
+        for event in ("workflow_dispatch", "push"):
+            self.assertTrue(st.should_run({"last_success_day": "2026-12-01"}, "2026-12-01T05:40:00Z", event)[0])
+
+
+class PartialSourceTests(unittest.TestCase):
+    def run_status(self, routes):
+        out, _ = pipeline.run_pipeline(CONFIG, {}, FakeFetcher(routes), NOW)
+        return {s["id"]: s for s in out["sources"]}
+
+    def test_failed_search_queries_are_reported_as_partial_not_ok(self):
+        class Flaky(FakeFetcher):
+            def __init__(self, routes):
+                super().__init__(routes)
+                self.n = 0
+
+            def json(self, url):
+                if url.startswith("https://api.github.com/search/repositories"):
+                    self.n += 1
+                    if self.n % 2 == 0:
+                        raise FetchError("HTTP 403 voor api.github.com")
+                return super().json(url)
+        base = PipelineTests().routes()
+        fetcher = Flaky(base)
+        out, _ = pipeline.run_pipeline(CONFIG, {}, fetcher, NOW)
+        s = {x["id"]: x for x in out["sources"]}["github-search"]
+        self.assertEqual(s["state"], "partial"); self.assertFalse(s["ok"])
+        self.assertGreater(s["failed_calls"], 0); self.assertGreater(s["calls"], s["failed_calls"])
+        self.assertTrue(s["errors"] and "zoekopdracht" in s["errors"][0])
+
+    def test_all_queries_failing_is_failed_and_a_clean_run_is_ok(self):
+        routes = PipelineTests().routes()
+        routes["https://api.github.com/search/repositories"] = FetchError("HTTP 503 voor api.github.com")
+        status = self.run_status(routes)
+        self.assertEqual(status["github-search"]["state"], "failed")
+        self.assertEqual(status["hackernews"]["state"], "ok"); self.assertTrue(status["hackernews"]["ok"])
+        self.assertEqual(status["reddit"]["state"], "disabled")
+
+    def test_release_without_release_is_not_an_outage(self):
+        routes = PipelineTests().routes()
+        routes["https://api.github.com/repos/"] = FetchError("HTTP 404 voor api.github.com")  # alle andere volg-repo's: geen release
+        routes = {"https://api.github.com/repos/home-assistant/core/releases/latest": routes["https://api.github.com/repos/home-assistant/core/releases/latest"], **routes}
+        self.assertEqual(self.run_status(routes)["github-releases"]["state"], "ok")
+
+
+class CodexRound4Tests(unittest.TestCase):
+    def test_success_is_marked_for_the_collection_day_not_the_deploy_day(self):
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(d, ignore_errors=True))
+        collected = "2026-12-01T22:55:00Z"  # 23:55 in Amsterdam
+        st.save_state(d, {"items": {}}, {}, collected)
+        deployed = "2026-12-01T23:05:00Z"  # 00:05 de volgende dag in Amsterdam
+        self.assertEqual(st.mark_success(d, deployed), "2026-12-01")
+        meta = st.load_state(d)[1]
+        self.assertEqual(meta["last_success_day"], "2026-12-01")
+        self.assertTrue(st.should_run(meta, "2026-12-01T23:30:00Z", "schedule")[0], "de nieuwe dag (2 dec) is nog niet gepubliceerd: geplande run draait")
+        with self.assertRaises(st.StateError):
+            st.mark_success(d / "leeg", deployed)
+        (d / "meta.json").write_text("{}")
+        with self.assertRaises(st.StateError):
+            st.mark_success(d, deployed)

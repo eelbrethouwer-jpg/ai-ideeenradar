@@ -13,11 +13,10 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 let axe = null;
 try { axe = await readFile(require.resolve('axe-core/axe.min.js'), 'utf8'); } catch { console.log('  (axe-core niet geïnstalleerd: toegankelijkheidsscan overgeslagen)'); }
 
-const mode = { items: fixture, legacy: null };
+const mode = { items: fixture };
 const server = createServer(async (req, res) => {
   const path = new URL(req.url, 'http://x').pathname;
   if (path === '/data/items.json') { if (!mode.items) { res.writeHead(404).end(); return; } res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(mode.items)); return; }
-  if (path === '/data/projects.json') { if (!mode.legacy) { res.writeHead(404).end(); return; } res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(mode.legacy)); return; }
   const file = resolve(join(root, normalize(path === '/' ? '/index.html' : path)));
   if (!file.startsWith(root)) { res.writeHead(403).end(); return; }
   try { res.writeHead(200, { 'Content-Type': TYPES[extname(file)] ?? 'text/plain' }).end(await readFile(file)); } catch { res.writeHead(404).end(); }
@@ -225,17 +224,21 @@ await run('Volgen: repository toevoegen en verwijderen; controle gebruikt alleen
   await context.close();
 });
 
-await run('verouderde gegevens en terugval op de oude lijst worden eerlijk gemeld; kapotte gegevens geven een foutmelding, geen lege "gezonde" pagina', async () => {
+await run('verouderde gegevens, ontbrekende publicatie, onbekend formaat en bronuitval (volledig en gedeeltelijk) worden eerlijk gemeld; kapotte items verschijnen niet', async () => {
   mode.items = { ...fixture, generated_at: '2026-11-20T06:30:00Z' };
   let r = await open({ width: 1280, height: 800 });
   assert.match(await r.page.locator('.banner.warn').first().innerText(), /verouderd/); await r.context.close();
-  mode.items = null; mode.legacy = { updated_at: new Date().toISOString(), projects: [{ name: 'a/b', description: 'oude lijst', url: 'https://github.com/a/b', stars: 5 }] };
+  mode.items = { ...fixture, sources: [{ id: 'bron-kapot', state: 'failed', ok: false, error: 'HTTP 503' }, { id: 'bron-deels', state: 'partial', ok: false, calls: 4, failed_calls: 1, count: 9 }, { id: 'bron-goed', state: 'ok', ok: true, count: 5 }] };
   r = await open({ width: 1280, height: 800 });
-  assert.match(await r.page.locator('.banners').innerText(), /vernieuwde verzameling heeft nog niet gedraaid/);
-  assert.equal(await r.page.locator('#view .card').count() >= 1, true); await r.context.close();
-  mode.legacy = null;
+  const banners = await r.page.locator('.banners').innerText();
+  assert.match(banners, /Bronnen die niets leverden: bron-kapot/); assert.match(banners, /deels mislukte aanroepen: bron-deels \(1 van 4\)/); assert.doesNotMatch(banners, /bron-goed/);
+  await r.context.close();
+  mode.items = null;
   r = await open({ width: 1280, height: 800 });
-  assert.match(await r.page.locator('.banners').innerText(), /niet worden geladen/); await r.context.close();
+  assert.match(await r.page.locator('.banners').innerText(), /nog geen publicatie/); await r.context.close();
+  mode.items = { schema: 1, projects: [] };
+  r = await open({ width: 1280, height: 800 });
+  assert.match(await r.page.locator('.banners').innerText(), /onbekend formaat/); assert.equal(await r.page.locator('#view .card').count(), 0); await r.context.close();
   mode.items = { ...fixture, items: [{ id: 'x', title: '<img src=x onerror=alert(1)>', url: 'https://evil.example/x', kind: 'project', sources: [] }] };
   r = await open({ width: 1280, height: 800 });
   assert.equal(await r.page.locator('#view .card').count(), 0, 'item zonder bron wordt niet getoond'); await r.context.close();
