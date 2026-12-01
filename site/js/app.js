@@ -73,7 +73,7 @@ function prompts(item) {
   const refresh = () => {
     make();
     const repo = repos[sel.value];
-    if (kind.value === 'issue' && repo) { issueLink.href = issueUrl(repo, `${item.title} onderzoeken`, out.value); issueLink.hidden = false; } else issueLink.hidden = true;
+    if (kind.value === 'issue' && repo) { issueLink.href = issueUrl(repo, `${item.title} onderzoeken`, out.value); issueLink.hidden = false; } else { issueLink.hidden = true; issueLink.removeAttribute('href'); }  // verborgen = niet zichtbaar én niet aanklikbaar
   };
   sel.addEventListener('change', refresh); kind.addEventListener('change', refresh); refresh();
   return h('div', { class: 'maker' }, h('h4', { text: 'Van idee naar realisatie' }),

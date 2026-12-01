@@ -198,10 +198,14 @@ await run('Prompts: tekst wordt lokaal gemaakt en gekopieerd; conceptissue is ee
   assert.match(text, /verzin geen/i); assert.match(text, /github\.com\/example\/ha-energy-optimizer/);
   await card.getByRole('button', { name: 'Kopieer' }).click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), await card.locator('textarea.prompt').inputValue());
+  assert.equal(await card.locator('a:has-text("Concept-issue")').isVisible(), false, 'concept-issue-link is eerst verborgen (Codex P2)');
   await card.locator('select[aria-label="Soort tekst"]').selectOption('issue');
   await card.locator('select[aria-label="Doelproject"]').selectOption({ label: 'HomeHub' });
   const href = await card.locator('a:has-text("Concept-issue")').getAttribute('href');
   assert.match(href, /^https:\/\/github\.com\/eelbrethouwer-jpg\/HomeHub\/issues\/new\?/);
+  await card.locator('select[aria-label="Doelproject"]').selectOption({ label: '(geen specifiek project)' });
+  assert.equal(await card.locator('a:has-text("Concept-issue")').isVisible(), false, 'zonder project geen issue-link');
+  assert.equal(await card.locator('a:has-text("Concept-issue")').getAttribute('href'), null, 'en geen oude URL die nog aanklikbaar is');
   assert.deepEqual(problems, [], 'geen verzoeken of fouten door het maken van een prompt');
   await context.close();
 });
