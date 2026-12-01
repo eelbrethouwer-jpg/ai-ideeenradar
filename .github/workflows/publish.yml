@@ -33,7 +33,7 @@ jobs:
       - name: Browsertests (Chromium, toegankelijkheid, mobiel)
         run: |
           npm install --no-save --no-audit --no-fund playwright@1.63.0 axe-core@4.10.2
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium || { sudo apt-get update && npx playwright install --with-deps chromium; }
           node tests/browser/ui.spec.mjs
 
   build:
