@@ -84,7 +84,10 @@ class FeedTests(unittest.TestCase):
         self.assertEqual(feeds.parse_feed(body)[0]["link"], "https://example.com/a")
         self.assertEqual(len(feeds.parse_feed(b"<rss><!-- <!ENTITY x> --><channel><item><title>T</title><link>https://example.com/b</link></item></channel></rss>")), 1)
         for evil in (b'<!DOCTYPE rss [<!ENTITY a "x">]><rss><channel/></rss>', b'<?xml version="1.0"?><!DOCTYPE rss SYSTEM "x.dtd"><rss/>',
-                     b'<rss><![CDATA[x]]><!DOCTYPE y [<!ENTITY a "b">]></rss>'):
+                     b'<rss><![CDATA[x]]><!DOCTYPE y [<!ENTITY a "b">]></rss>',
+                     # omzeiling uit de review: "<!--" binnen een processing instruction mag een echte DTD niet verbergen
+                     b'<?demo <!-- ?><!DOCTYPE rss [<!ENTITY a "expanded">]><!-- --><rss><channel><item><title>&a;</title></item></channel></rss>',
+                     b'<?demo <![CDATA[ ?><!DOCTYPE rss [<!ENTITY a "x">]><rss/>'):
             with self.assertRaises(FetchError):
                 feeds.parse_feed(evil)
 

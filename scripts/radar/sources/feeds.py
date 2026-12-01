@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import re
 import urllib.parse
 import xml.etree.ElementTree as ET
+from xml.parsers import expat
 from datetime import datetime, timedelta
 
 from ..fetch import FetchError
@@ -13,15 +13,26 @@ from ..model import new_item, parse_date
 ATOM = "{http://www.w3.org/2005/Atom}"
 
 
-_CDATA_OR_COMMENT = re.compile(rb"<!\[CDATA\[.*?\]\]>|<!--.*?-->", re.S)
+def _refuse_dtd(data: bytes) -> None:
+    """Laat de XML-parser zelf bepalen wat een DOCTYPE/ENTITY is (geen reguliere expressies: die zijn te omzeilen met processing instructions of CDATA).
+    Tekst als "<!ENTITY" binnen CDATA of commentaar is geen declaratie en wordt dus niet geweigerd; een echte DTD altijd."""
+    parser = expat.ParserCreate()
+
+    def refuse(*_args):
+        raise FetchError("feed met DOCTYPE/ENTITY geweigerd")
+
+    parser.StartDoctypeDeclHandler = refuse
+    parser.EntityDeclHandler = refuse
+    try:
+        parser.Parse(data, True)
+    except FetchError:
+        raise
+    except expat.ExpatError as error:
+        raise FetchError("ongeldige XML") from error
 
 
 def parse_feed(data: bytes) -> list[dict]:
-    # DOCTYPE/ENTITY geweigerd (geen entity-expansie). CDATA en commentaar tellen niet mee: een artikel mag tekst als "<!ENTITY" bevatten
-    # (echte GitHub Blog-feed); een echte DTD staat altijd buiten CDATA/commentaar.
-    markup = _CDATA_OR_COMMENT.sub(b"", data)
-    if re.search(rb"<!(DOCTYPE|ENTITY)", markup, re.I):
-        raise FetchError("feed met DOCTYPE/ENTITY geweigerd")
+    _refuse_dtd(data)
     try:
         root = ET.fromstring(data)
     except ET.ParseError as error:
