@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Dagelijks nieuwe AI-projecten ontdekken voor huis, energie, planning en maken.">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+    <meta name="theme-color" content="#101a22">
+    <title>AI Ideeënradar</title>
+    <link rel="stylesheet" href="styles.css">
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#ontdekken">Ga naar projecten</a>
+    <div class="page-shell">
+      <header class="topbar">
+        <a class="brand" href="./" aria-label="AI Ideeënradar, naar begin">
+          <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+          <span>AI <strong>Ideeënradar</strong></span>
+        </a>
+        <a class="top-link" href="https://github.com/eelbrethouwer-jpg/ai-ideeenradar" target="_blank" rel="noopener noreferrer">Bekijk de repository</a>
+      </header>
+
+      <main>
+        <section class="hero" aria-labelledby="hero-title">
+          <div class="hero-copy">
+            <p class="eyebrow"><span class="eyebrow-line"></span> VERKENNING VOOR NIEUWE IDEEËN</p>
+            <h1 id="hero-title">Wat kunnen we <em>hierna</em> bouwen?</h1>
+            <p class="hero-lead">Een dagelijkse blik op openbare AI-projecten die ideeën kunnen geven voor je eigen apps. Bekijk wat er bestaat, kies wat je aanspreekt en onderzoek dan pas of het past.</p>
+            <a class="hero-action" href="#ontdekken">Ontdek de projecten <span aria-hidden="true">↓</span></a>
+          </div>
+          <div class="radar-panel" aria-hidden="true">
+            <div class="radar-orbit radar-orbit-one"></div>
+            <div class="radar-orbit radar-orbit-two"></div>
+            <div class="radar-orbit radar-orbit-three"></div>
+            <div class="radar-sweep"></div>
+            <span class="radar-core"></span>
+            <span class="radar-point point-one"></span>
+            <span class="radar-point point-two"></span>
+            <span class="radar-point point-three"></span>
+            <span class="radar-label label-one">HUIS</span>
+            <span class="radar-label label-two">ENERGIE</span>
+            <span class="radar-label label-three">MAKEN</span>
+          </div>
+        </section>
+
+        <section class="intro-strip" aria-label="Overzicht">
+          <div><span class="strip-label">Momentopname</span><strong id="updated-at">Wordt geladen</strong></div>
+          <div><span class="strip-label">Gevonden projecten</span><strong id="project-count">—</strong></div>
+          <div><span class="strip-label">Status</span><strong>Ter inspiratie</strong></div>
+        </section>
+
+        <section id="ontdekken" class="discover" aria-labelledby="discover-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow dark-eyebrow">ONTDEK & VERGELIJK</p>
+              <h2 id="discover-title">Projecten op de radar</h2>
+              <p class="section-description">Automatisch gevonden op GitHub. Open de bron om zelf te beoordelen wat een project doet en hoe actief het is.</p>
+            </div>
+            <label class="search-box">
+              <span class="sr-only">Zoek projecten</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="m16 16 4.5 4.5"></path></svg>
+              <input id="search" type="search" placeholder="Zoek een project…" autocomplete="off">
+            </label>
+          </div>
+          <div id="filters" class="filters" role="group" aria-label="Filter op onderwerp"></div>
+          <div id="projects" class="project-grid" aria-live="polite"></div>
+          <p id="empty-state" class="empty-state" hidden>Geen projecten gevonden. Probeer een andere zoekterm of categorie.</p>
+        </section>
+
+        <section class="process" aria-labelledby="process-title">
+          <div class="process-intro">
+            <p class="eyebrow">VAN VONDST NAAR FUNCTIE</p>
+            <h2 id="process-title">Een idee is pas het begin.</h2>
+            <p>Deze radar helpt kiezen. Voordat we iets toepassen, bekijken we de werking, licentie, onderhoud en aansluiting op de betreffende app.</p>
+          </div>
+          <ol class="process-steps">
+            <li><span>01</span><div><h3>Ontdekken</h3><p>Bekijk nieuwe kandidaten en open de oorspronkelijke repository.</p></div></li>
+            <li><span>02</span><div><h3>Kiezen</h3><p>Markeer een interessant idee via ‘Bespreek dit idee’ of noem het in onze chat.</p></div></li>
+            <li><span>03</span><div><h3>Uitproberen</h3><p>We maken een voorstel voor de juiste app en beoordelen het voordat het wordt overgenomen.</p></div></li>
+          </ol>
+        </section>
+      </main>
+
+      <footer>
+        <span>AI Ideeënradar · Een plek om mogelijkheden te ontdekken.</span>
+        <span>Bron: openbare GitHub-projectgegevens · Geen automatische installatie</span>
+      </footer>
+    </div>
+  </body>
+</html>
+
