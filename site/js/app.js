@@ -276,13 +276,38 @@ function renderTopLink() {
   const el = $('toplink'); el.replaceChildren();
   if (url) el.append(link('← HomeHub', url, 'top-link'));
 }
+/** Beschrijft het element met focus zodat het na het opnieuw tekenen terug te vinden is (toetsenbordgebruikers mogen niet naar het begin van de pagina springen). */
+function focusSignature() {
+  const el = document.activeElement;
+  if (!(el instanceof HTMLElement) || el === document.body || !$('view').contains(el)) return null;
+  return { tag: el.tagName, card: el.closest('.card')?.dataset.id ?? null, label: el.getAttribute('aria-label'), text: el.tagName === 'BUTTON' || el.tagName === 'SUMMARY' || el.tagName === 'A' ? el.textContent : null, id: el.id || null,
+    start: 'selectionStart' in el ? el.selectionStart : null, end: 'selectionEnd' in el ? el.selectionEnd : null };
+}
+function restoreFocus(sig) {
+  if (!sig) return;
+  const view = $('view');
+  const scope = sig.card ? [...view.querySelectorAll('.card')].find((c) => c.dataset.id === sig.card) ?? view : view;
+  const found = (sig.id ? view.querySelector('#' + CSS.escape(sig.id)) : null) ?? [...scope.querySelectorAll(sig.tag.toLowerCase())].find((e) => (sig.label ? e.getAttribute('aria-label') === sig.label : sig.text !== null ? e.textContent === sig.text : false));
+  if (!found) return;
+  found.focus({ preventScroll: true });
+  if (sig.start !== null && 'setSelectionRange' in found) { try { found.setSelectionRange(sig.start, sig.end); } catch { /* geen tekstveld */ } }
+}
 function render() {
   renderNav(); renderTopLink();
+  const sig = focusSignature();
   const view = $('view');
   const scroll = window.scrollY;
   view.replaceChildren(VIEWS[route()]());
-  view.focus({ preventScroll: true });
   window.scrollTo(0, scroll);
+  restoreFocus(sig);  // focus naar het hoofdgebied gaat alleen bij navigatie tussen tabbladen (zie init), niet bij elke wijziging
+}
+let renderTimer = 0;
+/** Wijzigingen via een invoerveld (change-gebeurtenis, vlak vóór Tab of een pijltjestoets de focus verplaatst) tekenen één tik later, zodat de focus eerst op zijn plek is.
+ *  Overige wijzigingen (knoppen) tekenen direct. In beide gevallen blijft de focus op het veld waar de gebruiker is. */
+function scheduleRender() {
+  const a = document.activeElement;
+  if (a instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName) && $('view').contains(a)) { clearTimeout(renderTimer); renderTimer = setTimeout(render, 0); return; }
+  clearTimeout(renderTimer); render();
 }
 
 async function init() {
@@ -292,8 +317,8 @@ async function init() {
   if (back) store.update((s) => { s.settings.homehubUrl = back; });
   // "Sinds je laatste bezoek": per sessie één keer doorschuiven.
   try { if (!sessionStorage.getItem('ideeenradar.session')) { sessionStorage.setItem('ideeenradar.session', '1'); store.update((s) => { s.settings.previousVisit = s.settings.lastVisit; s.settings.lastVisit = nowIso(); }); } } catch { /* geen sessieopslag */ }
-  window.addEventListener('hashchange', () => { render(); $('view').scrollIntoView(); });
-  store.subscribe(() => { applyTheme(); render(); });
+  window.addEventListener('hashchange', () => { render(); $('view').focus({ preventScroll: true }); $('view').scrollIntoView(); });
+  store.subscribe(() => { applyTheme(); scheduleRender(); });
   $('view').replaceChildren(h('p', { class: 'hint', text: 'Laden…', attrs: { role: 'status' } }));
   renderNav();
   data = await loadData();

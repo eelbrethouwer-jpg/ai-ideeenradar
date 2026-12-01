@@ -176,3 +176,11 @@ test('data: sleutels worden niet afgekapt; te lange of vreemde sleutels zijn ong
   assert.equal(validateItem({ ...base, id: '__proto__' }), null);
   const st = createStore(mem()); const id = long + '2'; st.update((s) => setStatus(s, { ...base, id }, 'bewaard', NOW)); assert.ok(st.get().backlog[id], 'lange sleutel blijft bewaard in de persoonlijke staat');
 });
+
+test('opslag: een lange (≤ 500 tekens) bron-URL blijft bewaard in de momentopname van een idee (Codex P2)', () => {
+  const url = 'https://example.com/' + 'p'.repeat(470); assert.ok(url.length <= 500);
+  const st = createStore(mem()); const item = { ...fixture.items[0], url };
+  st.update((s) => setStatus(s, item, 'bewaard', NOW));
+  assert.equal(st.get().backlog[item.id].snapshot.url, url);
+  assert.equal(normalize({ backlog: { 'github:a/b': { status: 'bewaard', snapshot: { url: 'https://x.example/' + 'q'.repeat(600) } } } }).backlog['github:a/b'].snapshot.url, '', 'te lang blijft ongeldig');
+});

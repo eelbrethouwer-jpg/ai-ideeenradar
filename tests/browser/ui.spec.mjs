@@ -171,6 +171,23 @@ await run('Instellingen: categorie uitzetten verbergt items; prioriteit en eigen
   await bad.context.close();
 });
 
+await run('toetsenbord: na een wijziging blijft de focus op het bewerkte veld, en Tab gaat naar het volgende veld (Codex P2)', async () => {
+  const { page, context } = await open({ width: 1280, height: 800 });
+  await go(page, 'instellingen');
+  const sel = page.getByLabel('Prioriteit AI & softwareontwikkeling');
+  await sel.focus(); await page.keyboard.press('ArrowDown');
+  await page.waitForTimeout(100);
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Prioriteit AI & softwareontwikkeling', 'focus blijft op de keuzelijst');
+  assert.notEqual(await page.evaluate(() => document.activeElement?.id), 'view');
+  const kw = page.getByLabel('Eigen trefwoorden AI & softwareontwikkeling');
+  await kw.focus(); await page.keyboard.type('mcp'); await page.keyboard.press('Tab');
+  await page.waitForTimeout(100);
+  const after = await page.evaluate(() => document.activeElement?.tagName + ':' + (document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent || ''));
+  assert.doesNotMatch(after, /^MAIN/, 'focus springt niet naar het hoofdgebied');
+  assert.equal(await page.getByLabel('Eigen trefwoorden AI & softwareontwikkeling').inputValue(), 'mcp');
+  await context.close();
+});
+
 await run('Prompts: tekst wordt lokaal gemaakt en gekopieerd; conceptissue is een link naar een nieuw issue (niets automatisch)', async () => {
   const { page, context, problems } = await open({ width: 1280, height: 800 });
   await go(page, 'ontdekken');

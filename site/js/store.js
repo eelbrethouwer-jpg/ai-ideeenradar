@@ -70,7 +70,7 @@ export function normalize(raw) {
         tags: (Array.isArray(b.tags) ? b.tags : []).map((t) => text(t, 30).toLowerCase().trim()).filter(Boolean).slice(0, 12),
         projects: (Array.isArray(b.projects) ? b.projects : []).map((t) => text(t, 40)).filter(Boolean).slice(0, 8),
         history: (Array.isArray(b.history) ? b.history : []).filter(isObj).slice(-50).map((h) => ({ at: text(h.at, 30), status: STATUSES.includes(h.status) ? h.status : null, rating: Math.round(num(h.rating, 0, 5, 0)), note: text(h.note, 200) })),
-        snapshot: { title: text(snap.title, 140), url: /^https:\/\/[^\s]{1,400}$/.test(snap.url || '') ? snap.url : '', summary: text(snap.summary, 320), kind: text(snap.kind, 20) },
+        snapshot: { title: text(snap.title, 140), url: /^https:\/\/[^\s<>"']{1,492}$/.test(snap.url || '') ? snap.url : '', summary: text(snap.summary, 320), kind: text(snap.kind, 20) },
         compare: b.compare === true,
       };
     }
