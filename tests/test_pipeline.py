@@ -79,6 +79,15 @@ class FeedTests(unittest.TestCase):
         rss = b"<rss><channel><item><title>T</title><link>https://example.com/a</link><pubDate>Tue, 01 Dec 2026 06:00:00 +0000</pubDate></item></channel></rss>"
         self.assertEqual(feeds.parse_feed(rss)[0]["link"], "https://example.com/a")
 
+    def test_cdata_and_comments_may_mention_doctype_text_but_real_dtds_are_still_refused(self):
+        body = b'<rss><channel><item><title>T</title><link>https://example.com/a</link><description><![CDATA[Uitleg over <!DOCTYPE en <!ENTITY in XML]]></description></item></channel></rss>'
+        self.assertEqual(feeds.parse_feed(body)[0]["link"], "https://example.com/a")
+        self.assertEqual(len(feeds.parse_feed(b"<rss><!-- <!ENTITY x> --><channel><item><title>T</title><link>https://example.com/b</link></item></channel></rss>")), 1)
+        for evil in (b'<!DOCTYPE rss [<!ENTITY a "x">]><rss><channel/></rss>', b'<?xml version="1.0"?><!DOCTYPE rss SYSTEM "x.dtd"><rss/>',
+                     b'<rss><![CDATA[x]]><!DOCTYPE y [<!ENTITY a "b">]></rss>'):
+            with self.assertRaises(FetchError):
+                feeds.parse_feed(evil)
+
     def test_doctype_and_entities_are_refused(self):
         with self.assertRaises(FetchError):
             feeds.parse_feed(b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aaaa">]><feed xmlns="http://www.w3.org/2005/Atom"/>')

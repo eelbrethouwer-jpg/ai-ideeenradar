@@ -13,8 +13,14 @@ from ..model import new_item, parse_date
 ATOM = "{http://www.w3.org/2005/Atom}"
 
 
+_CDATA_OR_COMMENT = re.compile(rb"<!\[CDATA\[.*?\]\]>|<!--.*?-->", re.S)
+
+
 def parse_feed(data: bytes) -> list[dict]:
-    if re.search(rb"<!(DOCTYPE|ENTITY)", data[:4096] + data[-4096:], re.I) or re.search(rb"<!ENTITY", data, re.I):
+    # DOCTYPE/ENTITY geweigerd (geen entity-expansie). CDATA en commentaar tellen niet mee: een artikel mag tekst als "<!ENTITY" bevatten
+    # (echte GitHub Blog-feed); een echte DTD staat altijd buiten CDATA/commentaar.
+    markup = _CDATA_OR_COMMENT.sub(b"", data)
+    if re.search(rb"<!(DOCTYPE|ENTITY)", markup, re.I):
         raise FetchError("feed met DOCTYPE/ENTITY geweigerd")
     try:
         root = ET.fromstring(data)
