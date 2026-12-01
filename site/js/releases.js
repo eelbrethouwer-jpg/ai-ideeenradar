@@ -2,7 +2,7 @@
 // Privacy: GitHub ziet je IP-adres en welke openbare repo's worden opgevraagd; er worden geen persoonlijke gegevens verstuurd. 6 uur cache.
 const TTL = 6 * 3600000;
 const CACHE_KEY = 'ideeenradar.releases.v1';
-const REPO = /^[a-z0-9_.-]{1,60}\/[a-z0-9_.-]{1,100}$/i;
+const REPO = /^[a-z0-9][a-z0-9_.-]{0,59}\/(?!\.\.?$)[a-z0-9_.-]{1,100}$/i;
 
 export function parseRelease(repo, raw) {
   if (!REPO.test(repo) || typeof raw !== 'object' || raw === null || raw.draft || raw.prerelease) return null;

@@ -51,7 +51,7 @@ export function buildPrompt(kind, item, { project = '', notes = '' } = {}) {
     issue: `Titel: ${item.title} onderzoeken voor ${project || 'mijn project'}`,
   };
   if (kind === 'issue') {
-    return `${heads.issue}\n\n## Aanleiding\n${item.summary || item.title}\n\n## Bronnen\n${d.sources.join('\n')}\n\n## Vragen\n- Past dit bij ${project || 'het project'}? Waarom wel/niet?\n- Licentie, onderhoud, kosten en privacy gecontroleerd?\n- Wat is de kleinste eerste stap?\n\n## Controlelijst\n- [ ] bron en laatste activiteit gecontroleerd\n- [ ] licentie gecontroleerd\n- [ ] beveiliging/privacy beoordeeld\n- [ ] besluit: doen / onderzoeken / laten\n\n_Concept gemaakt met AI Ideeënradar; niets is automatisch aangemaakt._`;
+    return `${heads.issue}\n\n## Aanleiding\n${item.summary || item.title}\n\nOntdekking: ${item.url}\n\n## Bronnen\n${d.sources.join('\n')}\n\n## Vragen\n- Past dit bij ${project || 'het project'}? Waarom wel/niet?\n- Licentie, onderhoud, kosten en privacy gecontroleerd?\n- Wat is de kleinste eerste stap?\n\n## Controlelijst\n- [ ] bron en laatste activiteit gecontroleerd\n- [ ] licentie gecontroleerd\n- [ ] beveiliging/privacy beoordeeld\n- [ ] besluit: doen / onderzoeken / laten\n\n_Concept gemaakt met AI Ideeënradar; niets is automatisch aangemaakt._`;
   }
   if (!(kind in heads)) throw new Error('Onbekend soort tekst');
   return `${heads[kind]}\n\n${RULES}\n\n${ctx}`;
@@ -59,7 +59,7 @@ export function buildPrompt(kind, item, { project = '', notes = '' } = {}) {
 
 /** Link naar een NIEUW issue in een repository van de eigenaar; de gebruiker beslist zelf of het wordt ingediend. Titel/tekst in de URL zijn begrensd. */
 export function issueUrl(repo, title, body) {
-  if (!/^[A-Za-z0-9_.-]{1,60}\/[A-Za-z0-9_.-]{1,100}$/.test(repo)) return '';
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,59}\/(?!\.\.?$)[A-Za-z0-9_.-]{1,100}$/.test(repo)) return '';
   const u = new URL(`https://github.com/${repo}/issues/new`);
   u.searchParams.set('title', String(title).slice(0, 200));
   u.searchParams.set('body', String(body).slice(0, 3500));

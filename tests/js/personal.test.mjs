@@ -1,0 +1,137 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createStore, normalize, parseImport, setStatus, safeHomeHubUrl, emptyState, KEY } from '../../site/js/store.js';
+import { personalScore, rankItems, learnedWeights, buildBriefing } from '../../site/js/rank.js';
+import { buildPrompt, issueUrl, PROMPT_KINDS, describeItem } from '../../site/js/prompts.js';
+import { validateItem, loadData, isStale } from '../../site/js/data.js';
+import { parseRelease, checkReleases } from '../../site/js/releases.js';
+import { formatDate, age } from '../../site/js/format.js';
+
+const fixture = JSON.parse(readFileSync(new URL('../fixtures/items.sample.json', import.meta.url), 'utf8'));
+const items = fixture.items.map(validateItem).filter(Boolean);
+const NOW = '2026-12-01T06:30:00Z';
+const mem = (init = {}) => { const m = { ...init }; return { getItem: (k) => m[k] ?? null, setItem: (k, v) => { m[k] = String(v); }, m }; };
+const byTitle = (t) => items.find((i) => i.title.includes(t));
+
+test('fixture uit de echte pijplijn voldoet aan de validatie (zonder bron geen item)', () => {
+  assert.equal(items.length, fixture.items.length);
+  assert.equal(validateItem({ ...fixture.items[0], sources: [] }), null);
+  assert.equal(validateItem({ ...fixture.items[0], url: 'javascript:alert(1)' }), null);
+  assert.equal(validateItem({ ...fixture.items[0], kind: 'onbekend' }), null);
+});
+
+test('store: kapotte of vreemde gegevens worden genegeerd, nooit uitgevoerd', () => {
+  assert.deepEqual(normalize('troep'), emptyState());
+  const s = normalize({ profile: { categories: { ai: { enabled: false, priority: 9, keywords: ['  MCP ', 7] }, '../x': {} }, blocked: ['Crypto', 'crypto'] }, backlog: { 'github:a/b': { status: 'hack', notes: 'x'.repeat(9000), snapshot: { url: 'http://onveilig', title: 't' } } }, follows: ['A/B', 'ongeldig', 'a/b'], settings: { theme: 'neon', homehubUrl: 'javascript:alert(1)' } });
+  assert.equal(s.profile.categories.ai.priority, 3); assert.deepEqual(s.profile.categories.ai.keywords, ['mcp']); assert.equal(s.profile.categories['../x'], undefined);
+  assert.deepEqual(s.profile.blocked, ['crypto']);
+  assert.equal(s.backlog['github:a/b'].status, 'nieuw'); assert.equal(s.backlog['github:a/b'].notes.length, 4000); assert.equal(s.backlog['github:a/b'].snapshot.url, '');
+  assert.deepEqual(s.follows, ['a/b']); assert.equal(s.settings.theme, 'auto'); assert.equal(s.settings.homehubUrl, '');
+  assert.equal(safeHomeHubUrl('https://user:pw@x.example/'), ''); assert.equal(safeHomeHubUrl('https://homehub.example/'), 'https://homehub.example/');
+});
+
+test('store: bewaren, herladen, corrupte opslag en ontbrekende opslag', () => {
+  const m = mem(); const a = createStore(m);
+  a.update((s) => setStatus(s, items[0], 'interessant', NOW));
+  assert.equal(createStore(m).get().backlog[items[0].id].status, 'interessant');
+  const bad = createStore(mem({ [KEY]: '{kapot' })); assert.equal(bad.wasCorrupt(), true); assert.deepEqual(bad.get(), emptyState());
+  const none = createStore(null); none.update((s) => { s.follows = ['a/b']; }); assert.equal(none.isPersisted(), false); assert.deepEqual(none.get().follows, ['a/b']);
+  const full = createStore({ getItem: () => null, setItem: () => { throw new Error('vol'); } }); full.update((s) => { s.follows = ['a/b']; }); assert.equal(full.isPersisted(), false);
+});
+
+test('backlog: historie van eerdere beoordelingen; export/import rondrit en strikt formaat', () => {
+  const st = createStore(mem());
+  st.update((s) => { setStatus(s, items[0], 'interessant', '2026-12-01T06:00:00Z'); setStatus(s, items[0], 'onderzoek', '2026-12-02T06:00:00Z'); setStatus(s, items[0], 'onderzoek', '2026-12-03T06:00:00Z'); });
+  assert.deepEqual(st.get().backlog[items[0].id].history.map((h) => h.status), ['interessant', 'onderzoek']);
+  const re = parseImport(st.exportJson()); assert.ok(re.ok); assert.deepEqual(re.state.backlog, st.get().backlog);
+  for (const bad of ['{}', '[]', 'geen json', JSON.stringify({ format: 'ander', version: 1 }), JSON.stringify({ format: 'ideeenradar-persoonlijk', version: 2 }), 'x'.repeat(1_000_001)]) assert.equal(parseImport(bad).ok, false);
+});
+
+test('ranking: uitleg per onderdeel; categorie uit of geblokkeerd trefwoord verbergt, met reden', () => {
+  const item = byTitle('ha-energy-optimizer'); const s = emptyState();
+  const base = personalScore(item, s);
+  assert.equal(base.hidden, null); assert.ok(base.parts.every((p) => p.why));
+  const off = emptyState(); for (const c of item.categories) off.profile.categories[c] = { enabled: false, priority: 1, keywords: [] };
+  assert.match(personalScore(item, off).hidden, /categorie/i);
+  const blocked = emptyState(); blocked.profile.blocked = ['battery'];
+  assert.match(personalScore(item, blocked).hidden, /battery/);
+  const prio = emptyState(); prio.profile.categories[item.categories[0]] = { enabled: true, priority: 3, keywords: [] };
+  assert.ok(personalScore(item, prio).total > base.total); assert.ok(personalScore(item, prio).parts.some((p) => p.key === 'prioriteit'));
+  const own = emptyState(); own.profile.custom = [{ id: 'eigen-x', label: 'X', keywords: ['tailscale'] }];
+  assert.ok(personalScore(byTitle('homelab-monitor'), own).parts.some((p) => p.key === 'eigen_trefwoorden'));
+});
+
+test('feedback verbetert aantoonbaar toekomstige aanbevelingen (meer/minder verschuift scores en volgorde)', () => {
+  const homelab = byTitle('homelab-monitor'); const s0 = emptyState();
+  const fb = (item, value) => ({ value, at: NOW, categories: item.categories, source: item.sources[0].id, project: '' });
+  const more = emptyState(); more.feedback.x1 = fb(homelab, 'meer'); more.feedback.x2 = fb(homelab, 'meer'); more.feedback.x3 = fb(homelab, 'voor_project');
+  const less = emptyState(); less.feedback.y1 = fb(homelab, 'minder'); less.feedback.y2 = fb(homelab, 'niet_relevant');
+  assert.ok(personalScore(homelab, more).total > personalScore(homelab, s0).total, 'meer hiervan → hoger');
+  assert.ok(personalScore(homelab, less).total < personalScore(homelab, s0).total, 'minder hiervan → lager');
+  assert.ok(personalScore(homelab, more).parts.some((p) => p.key === 'feedback_categorie' && /feedback/.test(p.why)), 'met uitleg');
+  const w = learnedWeights(more.feedback); assert.ok(Object.values(w.category).every((v) => Math.abs(v.points) <= 12));
+  assert.equal(learnedWeights({ a: { value: 'al_bekend', categories: ['ai'], source: 's' } }).category.ai, undefined);
+  const before = rankItems(items, s0).map((r) => r.item.id).indexOf(homelab.id); const after = rankItems(items, less).map((r) => r.item.id).indexOf(homelab.id);
+  assert.ok(after === -1 || after > before, 'het item zakt in de volgorde of verdwijnt');
+});
+
+test('"niet relevant", "al bekend" en afgewezen verbergen precies die items', () => {
+  const s = emptyState(); s.feedback[items[0].id] = { value: 'niet_relevant', at: NOW, categories: [], source: '' }; s.feedback[items[1].id] = { value: 'al_bekend', at: NOW, categories: [], source: '' };
+  setStatus(s, items[2], 'afgewezen', NOW);
+  const shown = rankItems(items, s).map((r) => r.item.id);
+  for (const i of items.slice(0, 3)) assert.ok(!shown.includes(i.id));
+  assert.equal(rankItems(items, s, { includeHidden: true }).length, items.length);
+});
+
+test('briefing: compact en begrensd; max 2 per categorie in de top 5; nieuw sinds laatste bezoek', () => {
+  const s = emptyState(); const b = buildBriefing(items, s, NOW);
+  assert.ok(b.top.length <= 5);
+  const cats = {}; for (const r of b.top) { const c = r.item.categories[0] ?? '_'; cats[c] = (cats[c] ?? 0) + 1; }
+  assert.ok(Object.values(cats).every((n) => n <= 2));
+  assert.ok(b.releases.every((r) => r.item.kind === 'release'));
+  s.settings.previousVisit = '2026-12-01T07:00:00Z'; assert.equal(buildBriefing(items, s, NOW).nieuw.length, 0);
+  s.settings.previousVisit = '2026-11-01T00:00:00Z'; assert.ok(buildBriefing(items, s, NOW).nieuw.length > 0);
+  setStatus(s, items[0], 'voorstel', NOW); s.backlog[items[0].id].favorite = true;
+  const b2 = buildBriefing(items, s, NOW); assert.equal(b2.voorstellen.length, 1); assert.equal(b2.bewaard.length, 1);
+});
+
+test('prompts: alle soorten; feiten/schattingen gescheiden; verbod op verzinnen; bron aanwezig; issue-URL begrensd', () => {
+  const item = byTitle('ha-energy-optimizer');
+  for (const k of Object.keys(PROMPT_KINDS)) { const t = buildPrompt(k, item, { project: 'HomeHub', notes: 'mijn notitie' }); assert.ok(t.includes(item.url)); assert.ok(t.length > 200); }
+  const t = buildPrompt('claude', item, { project: 'HomeHub' });
+  assert.match(t, /feiten uit de bron/i); assert.match(t, /Schattingen van de radar/); assert.match(t, /verzin geen/i); assert.match(t, /onbetrouwbare data/);
+  assert.match(buildPrompt('issue', item, { project: 'HomeHub' }), /niets is automatisch aangemaakt/);
+  assert.throws(() => buildPrompt('onzin', item));
+  const url = issueUrl('eelbrethouwer-jpg/HomeHub', 'T', 'x'.repeat(9000)); assert.ok(url.startsWith('https://github.com/eelbrethouwer-jpg/HomeHub/issues/new?')); assert.ok(url.length < 5000);
+  assert.equal(issueUrl('../evil', 't', 'b'), ''); assert.equal(issueUrl('a/b/c', 't', 'b'), '');
+  assert.ok(describeItem(item).estimates.length > 0);
+});
+
+test('data: items.json (schema 2) of terugval op de oude lijst; verouderd na 48 uur; fout is eerlijk', async () => {
+  const ok = (body) => async () => ({ ok: true, json: async () => body });
+  const d = await loadData(ok(fixture), Date.parse(NOW) + 3600000);
+  assert.equal(d.legacy, false); assert.equal(d.stale, false); assert.equal(d.items.length, items.length);
+  assert.equal((await loadData(ok(fixture), Date.parse(NOW) + 49 * 3600000)).stale, true);
+  const legacy = { updated_at: NOW, projects: [{ name: 'a/b', description: 'x', url: 'https://github.com/a/b', stars: 3, new: true }, { name: 'dubbel', description: 'x', url: 'https://github.com/A/B' }, { name: 'slecht', description: 'x', url: 'https://evil.example/x' }] };
+  const fetchLegacy = async (u) => (u.includes('items.json') ? { ok: false } : { ok: true, json: async () => legacy });
+  const l = await loadData(fetchLegacy, Date.parse(NOW)); assert.equal(l.legacy, true); assert.equal(l.items.length, 1);
+  const none = await loadData(async () => { throw new Error('offline'); }); assert.equal(none.items.length, 0); assert.match(none.error, /niet worden geladen/);
+  assert.equal(isStale('onzin'), true);
+});
+
+test('releases: alleen geldige release, geen concept/pre-release, cache van 6 uur, fouten per repo', async () => {
+  const raw = { tag_name: 'v1.2', published_at: '2026-11-30T10:00:00Z', html_url: 'https://github.com/o/r/releases/tag/v1.2', name: 'Eén' };
+  assert.equal(parseRelease('o/r', raw).tag, 'v1.2');
+  assert.equal(parseRelease('o/r', { ...raw, prerelease: true }), null); assert.equal(parseRelease('o/r', { ...raw, draft: true }), null);
+  assert.equal(parseRelease('o/r', { ...raw, html_url: 'https://evil.example/x' }).url, 'https://github.com/o/r/releases');
+  assert.equal(parseRelease('../x', raw), null);
+  const storage = mem(); let calls = 0;
+  const fetchFn = async (u) => { calls++; if (u.includes('/bad/')) return { ok: false, status: 403 }; if (u.includes('/none/')) return { ok: false, status: 404 }; return { ok: true, status: 200, json: async () => raw }; };
+  const r1 = await checkReleases(['o/r', 'bad/x', 'none/y'], { fetchFn, storage, now: 1000 });
+  assert.equal(r1[0].tag, 'v1.2'); assert.match(r1[1].error, /Limiet/); assert.equal(r1[2].none, true);
+  const before = calls; await checkReleases(['o/r'], { fetchFn, storage, now: 1000 + 3600000 }); assert.equal(calls, before);
+  await checkReleases(['o/r'], { fetchFn, storage, now: 1000 + 7 * 3600000 }); assert.equal(calls, before + 1);
+});
+
+test('format: onbekende datum blijft onbekend', () => { assert.equal(formatDate(null), 'onbekend'); assert.equal(formatDate('gisteren'), 'onbekend'); assert.equal(age(undefined), 'onbekend'); });

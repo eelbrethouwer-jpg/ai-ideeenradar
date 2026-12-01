@@ -1,31 +1,37 @@
 # AI Ideeënradar
 
-Een openbare GitHub Pages-pagina die dagelijks kandidaten voor nieuwe functies in eigen projecten verzamelt. Een vermelding is een ontdekking, geen veiligheidsbeoordeling of aanbeveling om code uit te voeren.
+Persoonlijke dagelijkse inspiratie: nieuwe technologieën, projecten en ideeën voor de eigen apps, **herleidbaar tot een controleerbare bron**. Statische site (GitHub Pages) + geplande GitHub Actions; geen server, geen account, geen kosten.
 
-## Werking
+> Een vermelding is een ontdekking, geen veiligheidsbeoordeling of aanbeveling om code uit te voeren. Feiten komen uit de bron; schattingen zijn regelgebaseerd en gemarkeerd; er is geen AI gebruikt om informatie te verzinnen.
 
-- GitHub Actions zoekt naar openbare repositories binnen acht interesses: huis, energie, planning, lokaal AI, maken en 3D, data, BBQ en commerciële kansen.
-- Alleen projecten met een push in de afgelopen 90 dagen komen in aanmerking. De beschrijving moet bij het onderwerp passen. GitHub-sterren bepalen mede de volgorde; ze zijn geen kwaliteitsgarantie.
-- De pagina toont de laatste push, de door GitHub gemelde licentie en een **mogelijke** aansluiting op een eigen project. Dit is een onderzoekssuggestie, geen geverifieerde geschiktheid. Controleer zelf onder meer licentie, onderhoud, veiligheid, privacy, kosten en systeemeisen.
-- 'Nog niet eerder getoond' vergelijkt een project met de bewaarde historielijst. Het betekent niet dat de repository nieuw is. De lijst bewaart de laatste 10.000 unieke links.
-- Een onderzoeksissue kan als ideeënbacklog dienen. Het opent vooraf ingevuld; de bezoeker beslist zelf of het issue wordt ingediend. Toepassing in een andere repository vergt een afzonderlijke beoordeling.
-- De taak bouwt een statische momentopname en publiceert die via GitHub Pages. Gevonden repositories worden niet gekloond of uitgevoerd.
+## Gebruik (interface)
+Tabbladen: **Vandaag** (compacte briefing: top 5, nieuw sinds je laatste bezoek, nieuwe versies, repo's, AI-tools, verbeterkansen, kansen, bewaarde ideeën) · **Ontdekken** (zoeken, filters, sorteren, vergelijken) · **Mijn ideeën** (backlog met 8 statussen, notities, tags, prioriteit, beoordeling, historie) · **Projecten** (suggesties per eigen project) · **Volgen** (releases van projecten die jij volgt) · **Instellingen** (interesseprofiel, thema, terugknop naar HomeHub, export/import).
 
-## Publicatie en storingen
+- **Waarom zie ik dit?** Tik op de score: elk punt heeft een uitleg. Jouw feedback (*Meer/Minder hiervan, Niet relevant, Al bekend, Interessant voor een project*) verschuift toekomstige scores en de uitleg toont dat.
+- **Van idee naar realisatie:** per ontdekking maak je lokaal tekst voor een haalbaarheidsanalyse, projectvoorstel, architectuurontwerp, implementatieplan, Claude-ontwikkelprompt, Codex/ChatGPT-reviewprompt of een concept-GitHub-issue. Er wordt **niets automatisch verstuurd of aangemaakt**; een issue-link opent alleen een nieuw, leeg formulier (een issue in een openbare repo is openbaar: geen persoonlijke of werkgegevens).
+- **Privacy:** je profiel, feedback, notities en backlog staan alleen in `localStorage` van deze browser. Niets daarvan staat in de repository of op een server. Gebruik *Instellingen → Exporteer* om het te bewaren of naar een ander apparaat te verplaatsen.
+- **Terugknop naar HomeHub:** open de site met `?terug=https://jouw-homehub-adres/` of vul het adres in bij Instellingen (alleen http/https zonder inloggegevens).
 
-De workflow draait bij wijzigingen aan `main`, handmatig en volgens een dagelijks schema rond 06:17 UTC. GitHub kan geplande runs vertragen. De pagina markeert gegevens als verouderd zodra de laatste geslaagde momentopname meer dan 48 uur oud is.
+## Werking (pijplijn)
+`python3 -m scripts.radar --config config --state state --output site/data/items.json`
 
-De workflow leest de vorige gepubliceerde projectenlijst voor de historielijst. Als deze lijst onbereikbaar of ongeldig is, faalt de publicatie bewust: de vorige Pages-versie blijft staan en oude projecten krijgen niet ten onrechte het label 'nog niet eerder getoond'. Een nieuwe installatie zonder eerdere Pages-lijst vereist een expliciete bootstrap van de historie; deze workflow gaat uit van de bestaande publicatie.
+- Bronnen (`config/sources.json`, alleen officiële API's/feeds, host-allowlist): GitHub-zoeken, GitHub-releases (volglijst `config/follow.json`), nieuwe HACS-integraties, Hacker News, Hugging Face, arXiv, RSS (Home Assistant, GitHub Blog). Reddit staat bewust uit.
+- Elke ontdekking: ≥ 1 bron-URL, `published_at` / `updated_at` / `discovered_at` apart, `facts` ≠ `estimates`, ontdubbeld (canonieke sleutel), transparante score met uitleg, en `relevant_for` (eigen projecten, met trefwoordbewijs).
+- Robuust: elke bron geïsoleerd, bronstatus zichtbaar in de pagina, bij totale uitval blijft de vorige publicatie staan; staat op de `data`-branch (bot-commit); gegevens ouder dan 48 uur worden als verouderd getoond.
+- Interesses en eigen projecten: `config/interests.json`, `config/projects.json` (openbare standaard; persoonlijke weging blijft in de browser).
+- Planning: dagelijks rond 06:40 Europe/Amsterdam (twee cron-tijden + tijdcontrole, GitHub kan vertragen); handmatig via *Actions → Run workflow*.
 
-Er zijn geen externe API-sleutels nodig. De workflow heeft alleen leesrechten voor de repository en publicatierechten voor Pages. De gebruikte GitHub Actions zijn vastgepind op commit-hashes.
-
-## Lokaal controleren
-
-```powershell
-python -m unittest discover -s tests
-node --check site/app.js
-python scripts/collect.py --output site/data/projects.json
-python -m http.server 8000 --directory site
+## Tests
+```bash
+python3 -m unittest discover -s tests            # pijplijn, met nep-netwerk
+node --test tests/js/*.test.mjs                   # persoonlijke staat, ranking, prompts, data
+npm i --no-save playwright@1.63.0 axe-core@4.10.2 && npx playwright install chromium
+node tests/browser/ui.spec.mjs                    # interface: mobiel, axe, import/export, feedback
 ```
+Schermafdrukken in `docs/screenshots/` zijn gemaakt met **fictieve testdata** (`tests/fixtures`), niet met echte vondsten.
 
-De verzamelopdracht gebruikt de openbare GitHub API. Zonder token gelden strengere API-limieten. Het ingecheckte `site/data/projects.json` is alleen een lege startwaarde; de gepubliceerde lijst wordt tijdens de workflow samengesteld.
+## Documentatie
+`docs/REVIEW_2026-12-01.md` (nulmeting) · `docs/ARCHITECTUUR.md` (principes, hostingvergelijking, AI-budget, briefing 07:00).
+
+## Activeren
+*Settings → Pages → Source: GitHub Actions*, daarna **Run workflow** (de eerste run maakt de `data`-branch aan). Geen API-sleutels nodig; AI-analyse staat uit en vraagt altijd eerst akkoord (kosten).

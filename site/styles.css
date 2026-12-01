@@ -45,3 +45,6 @@ textarea.prompt{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.82r
 .count{color:var(--muted);font-size:.9rem}.foot{padding:16px;font-size:.8rem;color:var(--muted);text-align:center;border-top:1px solid var(--line)}
 @media (min-width:720px){h1{font-size:2.1rem}.view{padding-top:24px}}
 @media (prefers-reduced-motion:no-preference){.score-fill{transition:width .3s}}
+label.btn{position:relative;overflow:hidden}
+label.btn input[type=file]{position:absolute;inset:-1px;width:calc(100% + 2px);height:calc(100% + 2px);opacity:0;cursor:pointer;min-height:44px}
+label.btn:focus-within{outline:3px solid var(--accent);outline-offset:2px}

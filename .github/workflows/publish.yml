@@ -26,8 +26,15 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Controleer de verzamelcode
         run: python3 -m unittest discover -s tests -v
-      - name: Controleer de browsercode
-        run: node --check site/app.js
+      - name: JavaScript-syntaxis en eenheidstests
+        run: |
+          for f in site/js/*.js; do node --check "$f"; done
+          node --test tests/js/*.test.mjs
+      - name: Browsertests (Chromium, toegankelijkheid, mobiel)
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.63.0 axe-core@4.10.2
+          npx playwright install --with-deps chromium
+          node tests/browser/ui.spec.mjs
 
   build:
     if: github.event_name != 'pull_request'

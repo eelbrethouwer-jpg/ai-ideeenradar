@@ -1,0 +1,243 @@
+// Browsertest van de interface (Playwright, Chromium). Draait met nep-gegevens uit tests/fixtures; er wordt geen echt netwerk gebruikt.
+import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join, normalize, resolve } from 'node:path';
+import assert from 'node:assert/strict';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const root = resolve(new URL('../../site', import.meta.url).pathname);
+const fixture = JSON.parse(await readFile(new URL('../fixtures/items.sample.json', import.meta.url), 'utf8'));
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+let axe = null;
+try { axe = await readFile(require.resolve('axe-core/axe.min.js'), 'utf8'); } catch { console.log('  (axe-core niet geïnstalleerd: toegankelijkheidsscan overgeslagen)'); }
+
+const mode = { items: fixture, legacy: null };
+const server = createServer(async (req, res) => {
+  const path = new URL(req.url, 'http://x').pathname;
+  if (path === '/data/items.json') { if (!mode.items) { res.writeHead(404).end(); return; } res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(mode.items)); return; }
+  if (path === '/data/projects.json') { if (!mode.legacy) { res.writeHead(404).end(); return; } res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(mode.legacy)); return; }
+  const file = resolve(join(root, normalize(path === '/' ? '/index.html' : path)));
+  if (!file.startsWith(root)) { res.writeHead(403).end(); return; }
+  try { res.writeHead(200, { 'Content-Type': TYPES[extname(file)] ?? 'text/plain' }).end(await readFile(file)); } catch { res.writeHead(404).end(); }
+});
+await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+const origin = `http://127.0.0.1:${server.address().port}`;
+const browser = await chromium.launch();
+let passed = 0, failed = 0;
+
+async function open(viewport, { url = '/', init } = {}) {
+  const context = await browser.newContext({ viewport, acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'] });
+  const problems = [];
+  await context.addInitScript(() => { window.__csp = []; document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI)); });
+  if (init) await context.addInitScript(init);
+  context.on('request', (r) => { if (!r.url().startsWith(origin) && !r.url().startsWith('data:')) problems.push('extern verzoek: ' + r.url()); });
+  const page = await context.newPage();
+  page.on('console', (m) => { if (m.type() === 'error') problems.push('console: ' + m.text()); });
+  page.on('pageerror', (e) => problems.push('pageerror: ' + e.message));
+  await page.goto(origin + url);
+  await page.waitForSelector('#view .card, #view .empty, #view .banner');
+  return { page, context, problems };
+}
+const run = async (name, fn) => { try { await fn(); passed++; console.log('  ok   ' + name); } catch (e) { failed++; console.log('  FAIL ' + name + '\n       ' + String(e.stack ?? e).split('\n').slice(0, 4).join('\n       ')); } };
+const go = (page, route) => page.evaluate((r) => { location.hash = '#/' + r; }, route).then(() => page.waitForFunction((r) => document.querySelector('#nav [aria-current=page]')?.getAttribute('href') === '#/' + r, route));
+const noHScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+const cardTitles = (page) => page.locator('#view .card h3').allTextContents();
+
+console.log('\n== ideeënradar interface (Chromium)');
+
+await run('Vandaag: compacte briefing, zes tabbladen, geen fouten, geen externe verzoeken, geen CSP-schendingen', async () => {
+  const { page, context, problems } = await open({ width: 1280, height: 800 });
+  assert.deepEqual(await page.locator('#nav a').allTextContents(), ['Vandaag', 'Ontdekken', 'Mijn ideeën', 'Projecten', 'Volgen', 'Instellingen']);
+  assert.match(await page.locator('h1').innerText(), /Vandaag/);
+  const top = page.locator('section[aria-label="Top 5 voor jou"] .card');
+  assert.ok(await top.count() >= 1 && await top.count() <= 5);
+  assert.equal(await page.locator('#view .card a[href^="https://"]').count() > 0, true, 'elke kaart heeft een bronlink');
+  assert.deepEqual(await page.evaluate(() => window.__csp), []);
+  assert.deepEqual(problems, []);
+  await context.close();
+});
+
+await run('mobiel (390 en 320): geen horizontaal scrollen, aanraakdoelen ≥ 44 px, alle tabbladen bereikbaar', async () => {
+  for (const vp of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+    const { page, context } = await open(vp);
+    for (const r of ['vandaag', 'ontdekken', 'ideeen', 'projecten', 'volgen', 'instellingen']) {
+      await go(page, r);
+      assert.equal(await noHScroll(page), true, `${vp.width} ${r}: horizontaal scrollen: ` + JSON.stringify(await page.evaluate(() => [document.documentElement.scrollWidth, ...[...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).slice(0, 5).map((e) => e.tagName + '.' + e.className)])));
+      const small = await page.evaluate(() => [...document.querySelectorAll('#nav a, #view button, #view select, #view input:not([type=checkbox]), #view summary')].filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height < 43; }).map((e) => (e.textContent || e.getAttribute('aria-label') || e.tagName).slice(0, 30)));
+      assert.equal(small.length, 0, `${vp.width} ${r}: kleine aanraakdoelen: ${JSON.stringify(small)}`);
+    }
+    await context.close();
+  }
+});
+
+await run('Ontdekken: zoeken en categorie filteren; score-uitleg ("waarom zie ik dit?")', async () => {
+  const { page, context } = await open({ width: 1280, height: 800 });
+  await go(page, 'ontdekken');
+  const all = (await cardTitles(page)).length;
+  await page.fill('#zoek', 'kamado');
+  assert.deepEqual((await cardTitles(page)).map((t) => t.toLowerCase()).filter((t) => t.includes('kamado')).length, 1);
+  assert.equal((await cardTitles(page)).length, 1);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'zoek', 'focus blijft in het zoekveld tijdens typen');
+  await page.fill('#zoek', '');
+  await page.getByRole('button', { name: 'BBQ & koken' }).click();
+  assert.ok((await cardTitles(page)).length < all && (await cardTitles(page)).length >= 1);
+  await page.locator('.score').first().click();
+  assert.ok(await page.locator('.why li').count() >= 1);
+  assert.match(await page.locator('.why').first().innerText(), /past bij|laatste activiteit|sterren/);
+  await context.close();
+});
+
+await run('feedback werkt: "Niet relevant" verbergt het item en blijft na herladen; "Meer hiervan" verandert score en uitleg', async () => {
+  const { page, context } = await open({ width: 1280, height: 800 });
+  await go(page, 'ontdekken');
+  const before = await cardTitles(page);
+  const target = before.find((t) => t.includes('homelab-monitor'));
+  const card = page.locator('.card', { hasText: 'homelab-monitor' }).first();
+  const scoreBefore = Number((await card.locator('.score-num').innerText()).trim());
+  await card.locator('summary', { hasText: 'Beoordelen' }).click();
+  await card.getByRole('button', { name: 'Meer hiervan' }).click();
+  const scoreAfter = Number((await page.locator('.card', { hasText: 'homelab-monitor' }).first().locator('.score-num').innerText()).trim());
+  assert.ok(scoreAfter > scoreBefore, `score ${scoreBefore} → ${scoreAfter}`);
+  await page.locator('.card', { hasText: 'homelab-monitor' }).first().getByRole('button', { name: 'Niet relevant' }).click();
+  assert.ok(!(await cardTitles(page)).includes(target), 'item is verborgen');
+  assert.match(await page.locator('.count').innerText(), /verborgen/);
+  await page.reload(); await page.waitForSelector('#view .card'); await go(page, 'ontdekken');
+  assert.ok(!(await cardTitles(page)).includes(target), 'blijft verborgen na herladen');
+  await go(page, 'instellingen');
+  assert.match(await page.locator('#view').innerText(), /feedback|n=/i);
+  await context.close();
+});
+
+await run('Mijn ideeën: status, favoriet, notities, tags en historie blijven bewaard; export en import rondrit', async () => {
+  const { page, context } = await open({ width: 1280, height: 800 });
+  await go(page, 'ontdekken');
+  const card = page.locator('.card', { hasText: 'mcp-toolbox' }).first();
+  await card.locator('summary', { hasText: 'Beoordelen' }).click();
+  await card.locator('select[aria-label="Status in je backlog"]').selectOption('onderzoek');
+  await go(page, 'ideeen');
+  assert.match(await page.locator('#view .card h3').first().innerText(), /mcp-toolbox/);
+  await page.locator('textarea[aria-label="Persoonlijke notities"]').fill('Voor Claude Code workflows uitproberen');
+  await page.locator('textarea[aria-label="Persoonlijke notities"]').blur();
+  await page.locator('input[aria-label="Tags"]').fill('mcp, agents');
+  await page.locator('input[aria-label="Tags"]').blur();
+  await page.locator('select[aria-label="Status"]').selectOption('voorstel');
+  await page.reload(); await page.waitForSelector('#view .card, #view .empty'); await go(page, 'ideeen');
+  assert.equal(await page.locator('textarea[aria-label="Persoonlijke notities"]').inputValue(), 'Voor Claude Code workflows uitproberen');
+  assert.equal(await page.locator('input[aria-label="Tags"]').inputValue(), 'mcp, agents');
+  assert.match(await page.locator('details summary', { hasText: 'Historie' }).innerText(), /Historie \(2\)/);
+  await go(page, 'instellingen');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Exporteer persoonlijke gegevens' }).click()]);
+  const exported = await readFile(await download.path(), 'utf8');
+  const doc = JSON.parse(exported); assert.equal(doc.format, 'ideeenradar-persoonlijk'); assert.equal(Object.values(doc.backlog)[0].status, 'voorstel');
+  await page.getByRole('button', { name: /Alles wissen/ }).click().catch(() => {});
+  await page.evaluate(() => localStorage.removeItem('ideeenradar.personal.v1')); await page.reload(); await page.waitForSelector('#view');
+  await go(page, 'instellingen');
+  await page.setInputFiles('input[type=file]', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from(exported) });
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('ideeenradar.personal.v1') || '{}').backlog && Object.keys(JSON.parse(localStorage.getItem('ideeenradar.personal.v1')).backlog).length === 1);
+  await page.setInputFiles('input[type=file]', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"fout"}') });
+  assert.equal(Object.keys(JSON.parse(await page.evaluate(() => localStorage.getItem('ideeenradar.personal.v1'))).backlog).length, 1, 'ongeldig bestand verandert niets');
+  await context.close();
+});
+
+await run('Instellingen: categorie uitzetten verbergt items; prioriteit en eigen categorie; thema donker; terugknop alleen met veilig adres', async () => {
+  const { page, context } = await open({ width: 1280, height: 800 }, { url: '/?terug=' + encodeURIComponent('https://homehub.example/') });
+  assert.equal(await page.locator('#toplink a').getAttribute('href'), 'https://homehub.example/');
+  await go(page, 'instellingen');
+  await page.getByLabel('Categorie BBQ & koken aan').uncheck();
+  await go(page, 'ontdekken');
+  assert.ok(!(await cardTitles(page)).some((t) => t.includes('kamado')), 'BBQ-items verborgen');
+  await go(page, 'instellingen');
+  await page.getByLabel('Naam nieuwe categorie').fill('Drones');
+  await page.getByLabel('Trefwoorden nieuwe categorie').fill('drone, fpv');
+  await page.getByRole('button', { name: 'Categorie toevoegen' }).click();
+  assert.match(await page.locator('.cats').innerText(), /Drones/);
+  await page.getByLabel('Thema').selectOption('dark');
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
+  await context.close();
+  const bad = await open({ width: 1280, height: 800 }, { url: '/?terug=' + encodeURIComponent('javascript:alert(1)') });
+  assert.equal(await bad.page.locator('#toplink a').count(), 0, 'onveilig adres wordt genegeerd');
+  await bad.context.close();
+});
+
+await run('Prompts: tekst wordt lokaal gemaakt en gekopieerd; conceptissue is een link naar een nieuw issue (niets automatisch)', async () => {
+  const { page, context, problems } = await open({ width: 1280, height: 800 });
+  await go(page, 'ontdekken');
+  const card = page.locator('.card', { hasText: 'ha-energy-optimizer' }).first();
+  await card.locator('summary', { hasText: 'Beoordelen' }).click();
+  await card.locator('select[aria-label="Soort tekst"]').selectOption('claude');
+  const text = await card.locator('textarea.prompt').inputValue();
+  assert.match(text, /verzin geen/i); assert.match(text, /github\.com\/example\/ha-energy-optimizer/);
+  await card.getByRole('button', { name: 'Kopieer' }).click();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), await card.locator('textarea.prompt').inputValue());
+  await card.locator('select[aria-label="Soort tekst"]').selectOption('issue');
+  await card.locator('select[aria-label="Doelproject"]').selectOption({ label: 'HomeHub' });
+  const href = await card.locator('a:has-text("Concept-issue")').getAttribute('href');
+  assert.match(href, /^https:\/\/github\.com\/eelbrethouwer-jpg\/HomeHub\/issues\/new\?/);
+  assert.deepEqual(problems, [], 'geen verzoeken of fouten door het maken van een prompt');
+  await context.close();
+});
+
+await run('Volgen: repository toevoegen en verwijderen; controle gebruikt alleen de GitHub-API (nep-antwoord) met melding bij fouten', async () => {
+  const { page, context } = await open({ width: 1280, height: 800 });
+  await page.route('https://api.github.com/**', (r) => (r.request().url().includes('/bad/') ? r.fulfill({ status: 403, body: '{}' }) : r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ tag_name: 'v9.9', published_at: new Date().toISOString(), html_url: 'https://github.com/ok/repo/releases/tag/v9.9' }) })));
+  await go(page, 'volgen');
+  for (const r of ['ok/repo', 'bad/repo']) { await page.fill('#volg-repo', r); await page.getByRole('button', { name: 'Volgen', exact: true }).click(); }
+  await page.fill('#volg-repo', 'geen repo!'); await page.getByRole('button', { name: 'Volgen', exact: true }).click();
+  assert.equal(await page.locator('.follows li').count(), 2, 'ongeldige invoer wordt geweigerd');
+  await page.getByRole('button', { name: 'Controleer nieuwe versies' }).click();
+  await page.waitForSelector('.follows a:has-text("v9.9")');
+  assert.match(await page.locator('.follows').innerText(), /Limiet van GitHub/);
+  await page.getByRole('button', { name: 'Stop met volgen: bad/repo' }).click();
+  assert.equal(await page.locator('.follows li').count(), 1);
+  await context.close();
+});
+
+await run('verouderde gegevens en terugval op de oude lijst worden eerlijk gemeld; kapotte gegevens geven een foutmelding, geen lege "gezonde" pagina', async () => {
+  mode.items = { ...fixture, generated_at: '2026-11-20T06:30:00Z' };
+  let r = await open({ width: 1280, height: 800 });
+  assert.match(await r.page.locator('.banner.warn').first().innerText(), /verouderd/); await r.context.close();
+  mode.items = null; mode.legacy = { updated_at: new Date().toISOString(), projects: [{ name: 'a/b', description: 'oude lijst', url: 'https://github.com/a/b', stars: 5 }] };
+  r = await open({ width: 1280, height: 800 });
+  assert.match(await r.page.locator('.banners').innerText(), /vernieuwde verzameling heeft nog niet gedraaid/);
+  assert.equal(await r.page.locator('#view .card').count() >= 1, true); await r.context.close();
+  mode.legacy = null;
+  r = await open({ width: 1280, height: 800 });
+  assert.match(await r.page.locator('.banners').innerText(), /niet worden geladen/); await r.context.close();
+  mode.items = { ...fixture, items: [{ id: 'x', title: '<img src=x onerror=alert(1)>', url: 'https://evil.example/x', kind: 'project', sources: [] }] };
+  r = await open({ width: 1280, height: 800 });
+  assert.equal(await r.page.locator('#view .card').count(), 0, 'item zonder bron wordt niet getoond'); await r.context.close();
+  mode.items = fixture;
+});
+
+await run('bronteksten zijn data: HTML in titel en samenvatting wordt als tekst getoond, nooit uitgevoerd', async () => {
+  const evil = { ...fixture.items[0], id: 'github:evil/x', title: '<img src=x onerror="window.__pwn=1">evil/x', summary: '<script>window.__pwn=1</script> tekst' };
+  mode.items = { ...fixture, items: [evil, ...fixture.items] };
+  const { page, context } = await open({ width: 1280, height: 800 });
+  await go(page, 'ontdekken');
+  assert.equal(await page.evaluate(() => window.__pwn), undefined);
+  assert.equal(await page.locator('#view img').count(), 0);
+  assert.match(await page.locator('#view').innerText(), /<img src=x/);
+  await context.close(); mode.items = fixture;
+});
+
+if (axe) {
+  await run('axe-core: geen ernstige of kritieke bevindingen op alle tabbladen, licht en donker, 390 en 1280', async () => {
+    for (const theme of ['light', 'dark']) for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+      const { page, context } = await open(vp, { init: `localStorage.setItem('ideeenradar.personal.v1', JSON.stringify({version:1,settings:{theme:'${theme}'}}))` });
+      for (const r of ['vandaag', 'ontdekken', 'ideeen', 'projecten', 'volgen', 'instellingen']) {
+        await go(page, r);
+        if (r === 'ontdekken') { await page.locator('summary', { hasText: 'Beoordelen' }).first().click(); await page.locator('.score').first().click(); }
+        await page.evaluate(axe);
+        const res = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ['violations'] })).violations.filter((v) => ['serious', 'critical'].includes(v.impact)).map((v) => v.id + ': ' + v.nodes.slice(0, 2).map((n) => n.target.join(' ')).join(' | ')));
+        assert.deepEqual(res, [], `${theme} ${vp.width} ${r}`);
+      }
+      await context.close();
+    }
+  });
+}
+
+await browser.close(); server.close();
+console.log(`\n${passed} geslaagd, ${failed} mislukt`);
+process.exit(failed ? 1 : 0);

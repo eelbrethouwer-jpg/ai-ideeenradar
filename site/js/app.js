@@ -205,7 +205,7 @@ function viewProjecten() {
 function viewVolgen() {
   const st = store.get();
   const input = h('input', { attrs: { id: 'volg-repo', type: 'text', placeholder: 'eigenaar/repository', 'aria-label': 'Repository om te volgen', autocomplete: 'off' } });
-  const add = () => { const v = input.value.trim().replace(/^https:\/\/github\.com\//, '').replace(/\/$/, '').toLowerCase(); if (!/^[a-z0-9_.-]{1,60}\/[a-z0-9_.-]{1,100}$/.test(v)) { announce('Voer een repository in als eigenaar/naam.'); return; } store.update((s) => { s.follows = [...s.follows, v]; }); ui.releases = null; };
+  const add = () => { const v = input.value.trim().replace(/^https:\/\/github\.com\//, '').replace(/\/$/, '').toLowerCase(); if (!/^[a-z0-9][a-z0-9_.-]{0,59}\/(?!\.\.?$)[a-z0-9_.-]{1,100}$/.test(v)) { announce('Voer een repository in als eigenaar/naam.'); return; } store.update((s) => { s.follows = [...s.follows, v]; }); ui.releases = null; };
   const results = ui.releases ?? [];
   return h('div', {}, banner(), h('h1', { text: 'Volgen' }), h('p', { class: 'lead', text: 'Projecten waarvan je nieuwe versies wilt zien. De controle gebeurt vanuit je browser bij de openbare GitHub-API (GitHub ziet dan je IP-adres en welke openbare repository wordt opgevraagd). Resultaten worden 6 uur onthouden.' }),
     h('form', { class: 'row', on: { submit: (e) => { e.preventDefault(); add(); } } }, input, h('button', { class: 'btn', text: 'Volgen', attrs: { type: 'submit' } })),

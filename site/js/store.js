@@ -74,7 +74,7 @@ export function normalize(raw) {
       };
     }
   }
-  if (Array.isArray(raw.follows)) s.follows = [...new Set(raw.follows.filter((r) => typeof r === 'string' && /^[A-Za-z0-9_.-]{1,60}\/[A-Za-z0-9_.-]{1,100}$/.test(r)).map((r) => r.toLowerCase()))].slice(0, 30);
+  if (Array.isArray(raw.follows)) s.follows = [...new Set(raw.follows.filter((r) => typeof r === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,59}\/(?!\.\.?$)[A-Za-z0-9_.-]{1,100}$/.test(r)).map((r) => r.toLowerCase()))].slice(0, 30);
   const st = isObj(raw.settings) ? raw.settings : {};
   s.settings = { theme: ['auto', 'light', 'dark'].includes(st.theme) ? st.theme : 'auto', homehubUrl: safeHomeHubUrl(st.homehubUrl), lastVisit: text(st.lastVisit, 30) || null, previousVisit: text(st.previousVisit, 30) || null };
   return s;
