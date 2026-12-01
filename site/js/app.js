@@ -1,7 +1,7 @@
 import { h, link } from './dom.js';
 import { createStore, parseImport, setStatus, STATUSES, STATUS_LABELS, FEEDBACK, FEEDBACK_LABELS, safeHomeHubUrl } from './store.js';
 import { loadData } from './data.js';
-import { rankItems, personalScore, buildBriefing, learnedWeights } from './rank.js';
+import { rankItems, personalScore, buildBriefing, learnedWeights, itemText, hasWord } from './rank.js';
 import { buildPrompt, PROMPT_KINDS, issueUrl, describeItem } from './prompts.js';
 import { formatDate, formatDateTime, age, KIND_LABELS, num } from './format.js';
 import { checkReleases } from './releases.js';
@@ -136,7 +136,11 @@ function viewVandaag() {
 function filteredRanked() {
   const st = store.get(); const q = ui.query.trim().toLowerCase();
   let list = rankItems(data.items, st, { includeHidden: false });
-  if (ui.category !== 'alle') list = list.filter((r) => r.item.categories.includes(ui.category));
+  if (ui.category !== 'alle') {
+    // Eigen categorieën staan niet in de openbare gegevens: lid zijn = een van de eigen trefwoorden komt in de brontekst voor.
+    const custom = st.profile.custom.find((c) => c.id === ui.category);
+    list = custom ? list.filter((r) => custom.keywords.some((k) => hasWord(itemText(r.item), k))) : list.filter((r) => r.item.categories.includes(ui.category));
+  }
   if (ui.kind !== 'alle') list = list.filter((r) => r.item.kind === ui.kind);
   if (ui.onlyNew) list = list.filter((r) => r.item.flags.includes('nieuw'));
   if (q) list = list.filter((r) => `${r.item.title} ${r.item.summary} ${(r.item.facts.topics ?? []).join(' ')}`.toLowerCase().includes(q));

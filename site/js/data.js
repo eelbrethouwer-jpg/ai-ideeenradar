@@ -5,11 +5,12 @@ export const STALE_HOURS = 48;
 
 export function validateItem(i) {
   if (typeof i !== 'object' || i === null) return null;
-  if (typeof i.id !== 'string' || typeof i.title !== 'string' || !i.title || !HTTPS.test(i.url ?? '') || !KINDS.includes(i.kind)) return null;
+  // Een sleutel wordt nooit afgekapt (twee verschillende ontdekkingen zouden dezelfde sleutel krijgen); te lang of vreemd = ongeldig.
+  if (typeof i.id !== 'string' || !/^(?:github|url):[^\s<>"'`\\]{1,600}$/.test(i.id) || typeof i.title !== 'string' || !i.title || !HTTPS.test(i.url ?? '') || !KINDS.includes(i.kind)) return null;
   const sources = (Array.isArray(i.sources) ? i.sources : []).filter((s) => s && HTTPS.test(s.url ?? '') && typeof s.label === 'string').slice(0, 8);
   if (!sources.length) return null; // zonder herleidbare bron geen ontdekking
   return {
-    id: i.id.slice(0, 200), title: i.title.slice(0, 140), summary: typeof i.summary === 'string' ? i.summary.slice(0, 320) : '', url: i.url, kind: i.kind,
+    id: i.id, title: i.title.slice(0, 140), summary: typeof i.summary === 'string' ? i.summary.slice(0, 320) : '', url: i.url, kind: i.kind,
     categories: (Array.isArray(i.categories) ? i.categories : []).filter((c) => typeof c === 'string').slice(0, 8), sources,
     published_at: typeof i.published_at === 'string' ? i.published_at : null, updated_at: typeof i.updated_at === 'string' ? i.updated_at : null,
     discovered_at: typeof i.discovered_at === 'string' ? i.discovered_at : '', facts: typeof i.facts === 'object' && i.facts ? i.facts : {},

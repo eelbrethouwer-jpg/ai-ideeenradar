@@ -167,3 +167,12 @@ test('releases: een localStorage die een uitzondering geeft laat de controle nie
     assert.equal(r[0].tag, 'v1');
   } finally { if (original) Object.defineProperty(globalThis, 'localStorage', original); else delete globalThis.localStorage; }
 });
+
+test('data: sleutels worden niet afgekapt; te lange of vreemde sleutels zijn ongeldig, zodat twee items nooit dezelfde sleutel delen (Codex P2)', () => {
+  const base = fixture.items[0]; const long = 'url:example.com/' + 'a'.repeat(300);
+  assert.equal(validateItem({ ...base, id: long + '1' }).id, long + '1');
+  assert.notEqual(validateItem({ ...base, id: long + '1' }).id, validateItem({ ...base, id: long + '2' }).id);
+  assert.equal(validateItem({ ...base, id: 'url:example.com/' + 'a'.repeat(700) }), null);
+  assert.equal(validateItem({ ...base, id: '__proto__' }), null);
+  const st = createStore(mem()); const id = long + '2'; st.update((s) => setStatus(s, { ...base, id }, 'bewaard', NOW)); assert.ok(st.get().backlog[id], 'lange sleutel blijft bewaard in de persoonlijke staat');
+});

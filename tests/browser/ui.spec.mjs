@@ -153,6 +153,16 @@ await run('Instellingen: categorie uitzetten verbergt items; prioriteit en eigen
   await page.getByLabel('Trefwoorden nieuwe categorie').fill('drone, fpv');
   await page.getByRole('button', { name: 'Categorie toevoegen' }).click();
   assert.match(await page.locator('.cats').innerText(), /Drones/);
+  await go(page, 'ontdekken');
+  await page.getByRole('button', { name: 'Drones' }).click();
+  assert.equal((await cardTitles(page)).length, 0, 'eigen categorie zonder passende ontdekkingen toont niets');
+  await go(page, 'instellingen');
+  await page.getByLabel('Eigen trefwoorden Drones').fill('tailscale');
+  await page.getByLabel('Eigen trefwoorden Drones').blur();
+  await go(page, 'ontdekken');
+  await page.getByRole('button', { name: 'Drones' }).click();
+  assert.ok((await cardTitles(page)).some((t) => t.includes('homelab')), 'eigen categorie filtert op haar eigen trefwoorden (Codex P2)');
+  await go(page, 'instellingen');
   await page.getByLabel('Thema').selectOption('dark');
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
   await context.close();

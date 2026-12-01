@@ -9,7 +9,7 @@ export const FEEDBACK_LABELS = { meer: 'Meer hiervan', minder: 'Minder hiervan',
 const MAX_NOTE = 4000;
 const MAX_ITEMS = 2000;
 // Sleutels uit de pijplijn: `github:eigenaar/repo` of `url:host/pad?id=1` (met query en %-codering). Het voorvoegsel sluit sleutels als `__proto__` uit.
-const ID = /^(?:github|url):[^\s<>"'`\\]{1,300}$/;
+const ID = /^(?:github|url):[^\s<>"'`\\]{1,600}$/;
 const CATEGORY_ID = /^[a-z0-9_-]{1,40}$/;
 
 export const emptyState = () => ({

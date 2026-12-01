@@ -4,8 +4,8 @@
 const PRIORITY_POINTS = [-10, 0, 8, 16];
 const FEEDBACK_VALUE = { meer: 1, voor_project: 1, minder: -1, niet_relevant: -1.5, al_bekend: 0 };
 
-const itemText = (item) => `${item.title} ${item.summary} ${(item.facts?.topics ?? []).join(' ')}`.toLowerCase();
-const hasWord = (text, word) => new RegExp(`(?<![a-z0-9])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9])`).test(text);
+export const itemText = (item) => `${item.title} ${item.summary} ${(item.facts?.topics ?? []).join(' ')}`.toLowerCase();
+export const hasWord = (text, word) => new RegExp(`(?<![a-z0-9])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9])`).test(text);
 
 /** Leert gewichten per categorie en bron uit de feedback: gemiddelde met demping, begrensd op ±12 punten. */
 export function learnedWeights(feedback) {
