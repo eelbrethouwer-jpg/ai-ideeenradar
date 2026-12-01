@@ -248,3 +248,23 @@ class CodexRound1Tests(unittest.TestCase):
         self.assertEqual(len([n for n in many if n in s1["hacs_known"]]), 20)
         _, s2 = pipeline.run_pipeline(CONFIG, s1, FakeFetcher(routes), "2026-12-02T06:30:00Z")
         self.assertEqual(len([n for n in many if n in s2["hacs_known"]]), 30)
+
+
+class CodexRound2Tests(unittest.TestCase):
+    def test_paths_keep_their_case_but_host_does_not(self):
+        self.assertNotEqual(model.canonical_key("https://github.com/o/r/releases/tag/v1-RC"), model.canonical_key("https://github.com/o/r/releases/tag/v1-rc"))
+        self.assertEqual(model.canonical_key("https://EXAMPLE.com/Path/"), "url:example.com/Path")
+        self.assertEqual(model.canonical_key("https://www.Example.com/Path?utm_source=x"), "url:example.com/Path")
+        self.assertEqual(model.canonical_key("https://GitHub.com/Owner/Repo"), "github:owner/repo")
+
+    def test_redirects_to_another_host_are_refused_so_the_token_cannot_follow(self):
+        import urllib.request
+        from radar.fetch import _SameHostRedirect
+        handler = _SameHostRedirect(frozenset({"api.github.com", "github.blog"}))
+        request = urllib.request.Request("https://api.github.com/x", headers={"Authorization": "Bearer geheim"})
+        with self.assertRaises(FetchError):
+            handler.redirect_request(request, None, 302, "Found", {}, "https://github.blog/target")
+        with self.assertRaises(FetchError):
+            handler.redirect_request(request, None, 302, "Found", {}, "http://api.github.com/x")
+        ok = handler.redirect_request(request, None, 302, "Found", {}, "https://api.github.com/y")
+        self.assertIsNotNone(ok)
