@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "note": "Openbare standaardinteresses. Persoonlijke weging, uitgeschakelde categorieën en eigen trefwoorden staan alleen in de browser van de eigenaar.",
+  "categories": [
+    {"id": "homeassistant", "label": "Home Assistant & Smart Home", "keywords": ["home assistant", "hacs", "zigbee", "matter", "thread", "smart home", "esphome", "zigbee2mqtt", "frigate", "local ai", "automation", "camera"], "queries": ["\"home assistant\" integration", "frigate OR esphome OR zigbee2mqtt"]},
+    {"id": "energie", "label": "Energie & verduurzaming", "keywords": ["dynamic tariff", "dynamic pricing", "ev charging", "smart charging", "home battery", "solar", "heat pump", "airco", "energy optimization", "energy management", "nordpool", "emhass"], "queries": ["energy management home battery solar", "dynamic electricity price optimization"]},
+    {"id": "ai", "label": "AI & softwareontwikkeling", "keywords": ["llm", "agent", "mcp", "model context protocol", "claude code", "codex", "multimodal", "coding agent", "open source model", "local llm", "api", "developer tool", "testing"], "queries": ["mcp server", "coding agent", "local llm"]},
+    {"id": "homelab", "label": "HomeLab & infrastructuur", "keywords": ["self-hosted", "selfhosted", "docker", "proxmox", "vmware", "tailscale", "monitoring", "homelab", "low power", "mini pc", "local ai infrastructure"], "queries": ["self-hosted homelab monitoring", "tailscale"]},
+    {"id": "data", "label": "Data & management", "keywords": ["power bi", "excel", "kpi", "dashboard", "forecast", "predictive", "workflow automation", "reporting", "process optimization"], "queries": ["kpi dashboard open source", "workflow automation open source"]},
+    {"id": "klussen", "label": "Klussen, houtbewerking & 3D", "keywords": ["parametric", "cad", "3d model", "cut list", "photo to 3d", "3d printing", "woodworking", "building software", "material calculator", "openscad", "cadquery"], "queries": ["parametric cad", "cut list optimizer woodworking"]},
+    {"id": "bbq", "label": "BBQ & koken", "keywords": ["kamado", "meater", "thermometer", "recipe", "cooking", "meal planning", "temperature prediction", "smoker", "bbq"], "queries": ["recipe manager self-hosted", "cooking temperature prediction"]},
+    {"id": "ondernemen", "label": "Ondernemerschap", "keywords": ["saas", "business model", "monetization", "open source business", "automation service", "pricing", "indie"], "queries": ["indie saas open source", "automation agency tools"]}
+  ]
+}

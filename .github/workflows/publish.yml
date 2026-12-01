@@ -4,36 +4,81 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: '17 6 * * *'
+    # Twee tijdstippen (UTC); de controlestap laat alleen de run door die in Europe/Amsterdam rond 06:40 valt
+    # (winter-/zomertijd). Doel: data klaar vóór 07:00, ook als de browser dicht is. GitHub kan geplande runs vertragen.
+    - cron: '40 4 * * *'
+    - cron: '40 5 * * *'
   workflow_dispatch:
-
-permissions:
-  contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: github-pages
   cancel-in-progress: false
 
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # alleen om de staat naar de eigen data-branch te schrijven
+    outputs:
+      skip: ${{ steps.guard.outputs.skip }}
+    steps:
+      - id: guard
+        name: Tijdcontrole (alleen geplande runs)
+        run: |
+          hour=$(TZ=Europe/Amsterdam date +%H)
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$hour" != "06" ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; echo "Lokale tijd in Amsterdam is $hour:xx; deze run slaat over."; else echo "skip=false" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.guard.outputs.skip != 'true'
+      - name: Tests
+        if: steps.guard.outputs.skip != 'true'
+        run: python3 -m unittest discover -s tests -v
+      - name: Staat ophalen (data-branch)
+        if: steps.guard.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          url="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code --heads "$url" data >/dev/null 2>&1; then
+            git clone --quiet --depth 1 --branch data "$url" state
+          else
+            mkdir state && git -C state init -q -b data && git -C state remote add origin "$url"
+          fi
+      - name: Ontdekkingen verzamelen
+        if: steps.guard.outputs.skip != 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 -m scripts.radar --config config --state state --output site/data/items.json
+      - name: Oude projectenlijst (tot de nieuwe interface klaar is)
+        if: steps.guard.outputs.skip != 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/collect.py --output site/data/projects.json --previous-url https://eelbrethouwer-jpg.github.io/ai-ideeenradar/data/projects.json
+      - name: Staat bewaren (alleen geplande of handmatige runs)
+        if: steps.guard.outputs.skip != 'true' && github.event_name != 'push'
+        run: |
+          cd state
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state.json
+          git commit -q -m "Staat van $(date -u +%F)" || { echo "geen wijziging"; exit 0; }
+          git push -q origin HEAD:data
+      - uses: actions/configure-pages@v5
+        if: steps.guard.outputs.skip != 'true'
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.guard.outputs.skip != 'true'
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
-      - name: Controleer de verzamelcode
-        run: python3 -m unittest discover -s tests
-      - name: Zoek openbare projecten
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 scripts/collect.py --output site/data/projects.json --previous-url https://eelbrethouwer-jpg.github.io/ai-ideeenradar/data/projects.json
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
       - id: deployment
         uses: actions/deploy-pages@v4
-

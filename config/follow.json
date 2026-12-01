@@ -1,0 +1,4 @@
+{
+  "note": "Openbare lijst met projecten waarvan nieuwe releases worden gemeld (alleen GitHub-releases).",
+  "repos": ["home-assistant/core", "hacs/integration", "ollama/ollama", "ggml-org/llama.cpp", "modelcontextprotocol/servers", "esphome/esphome", "frigate-nvr/frigate", "Koenkk/zigbee2mqtt", "tailscale/tailscale", "caddyserver/caddy", "OpenSCAD/openscad", "CadQuery/cadquery", "openai/codex", "anthropics/claude-code"]
+}
