@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import score as scoring
 from .fetch import FetchError, Fetcher
 from .model import SCHEMA
+from .state import StateError, load_state, save_state
 from .sources import feeds, github, hf, hn
 
 RUNNERS = {
@@ -68,23 +70,38 @@ def run_pipeline(config_dir: Path, state: dict, fetcher: Fetcher, now: str) -> t
            "tracked": [i["id"].split(":", 1)[1] for i in sorted(known.values(), key=lambda i: -i.get("score", {}).get("total", 0)) if i["id"].startswith("github:")][:20]}
     status = []
     fresh_items: list[dict] = []
+    stats: dict[str, dict] = defaultdict(lambda: {"ok": 0, "failed": []})
+
+    def report(source_id: str, ok: int = 0, failed: str | None = None) -> None:
+        """Bronnen melden per deelaanroep (zoekopdracht, release, ...) of die slaagde; zo valt gedeeltelijke uitval op."""
+        stats[source_id]["ok"] += ok
+        if failed:
+            stats[source_id]["failed"].append(str(failed)[:160])
+
+    ctx["report"] = report
     for cfg in sources["sources"]:
+        sid = cfg["id"]
+        entry = {"id": sid, "state": "ok", "ok": True, "count": 0, "calls": 0, "failed_calls": 0, "errors": [], "error": None, "at": now}
         if not cfg.get("enabled"):
-            status.append({"id": cfg["id"], "ok": None, "count": 0, "error": "uitgeschakeld", "at": now})
+            status.append({**entry, "state": "disabled", "ok": None, "error": "uitgeschakeld"})
             continue
         runner = RUNNERS.get(cfg["type"])
         if not runner:
-            status.append({"id": cfg["id"], "ok": False, "count": 0, "error": "onbekend brontype", "at": now})
+            status.append({**entry, "state": "failed", "ok": False, "error": "onbekend brontype"})
             continue
         try:
             got = runner(fetcher, cfg, ctx)
-            status.append({"id": cfg["id"], "ok": True, "count": len(got), "error": None, "at": now})
+            ok_calls, errors = stats[sid]["ok"], stats[sid]["failed"]
+            if not errors and ok_calls == 0:
+                ok_calls = 1  # bron met één aanroep die geen deelmeldingen doet
+            source_state = "ok" if not errors else ("partial" if ok_calls > 0 else "failed")
+            status.append({**entry, "state": source_state, "ok": source_state == "ok", "count": len(got), "calls": ok_calls + len(errors), "failed_calls": len(errors), "errors": errors[:5], "error": errors[0] if errors else None})
             fresh_items.extend(got)
         except FetchError as error:
-            status.append({"id": cfg["id"], "ok": False, "count": 0, "error": str(error)[:120], "at": now})
+            status.append({**entry, "state": "failed", "ok": False, "calls": 1, "failed_calls": 1, "errors": [str(error)[:160]], "error": str(error)[:120]})
         except Exception as error:  # een fout in één bron mag nooit de hele run breken
-            status.append({"id": cfg["id"], "ok": False, "count": 0, "error": f"onverwachte fout ({type(error).__name__})", "at": now})
-    if not any(s["ok"] for s in status):
+            status.append({**entry, "state": "failed", "ok": False, "calls": 1, "failed_calls": 1, "errors": [f"onverwachte fout ({type(error).__name__})"], "error": f"onverwachte fout ({type(error).__name__})"})
+    if not any(s["state"] in ("ok", "partial") for s in status):
         raise RuntimeError("geen enkele bron leverde resultaat; vorige publicatie blijft online")
     for item in fresh_items:
         known[item["id"]] = merge(known.get(item["id"]), item)
@@ -128,23 +145,33 @@ def flags(item: dict, now: str) -> list[str]:
 def main(argv: list[str] | None = None) -> None:
     import argparse
     import os
+    import sys
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", type=Path, default=Path("config"))
-    parser.add_argument("--state", type=Path, required=True, help="map met state.json (data-branch)")
+    parser.add_argument("--state", type=Path, required=True, help="map met state.json en meta.json (data-branch)")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--allow-reset", action="store_true", help="alleen na bewuste keuze: een ontbrekende of corrupte staat vervangen door een lege")
     args = parser.parse_args(argv)
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    allow_reset = args.allow_reset or os.environ.get("RADAR_ALLOW_RESET") == "1"
+    try:
+        state, meta, kind = load_state(args.state, allow_reset=allow_reset)
+    except StateError as error:
+        print(f"STAAT NIET BRUIKBAAR ({error.kind}): {error}. De run stopt; de vorige publicatie en de data-branch blijven ongemoeid. "
+              "Herstel de data-branch of start bewust met --allow-reset.", file=sys.stderr)
+        sys.exit(2)
+    if kind == "reset":
+        print("WAARSCHUWING: staat vervangen door een lege (--allow-reset).", file=sys.stderr)
     sources = load_json(args.config / "sources.json", {"allowed_hosts": []})
     fetcher = Fetcher(sources["allowed_hosts"], os.environ.get("GITHUB_TOKEN"))
-    state = load_json(args.state / "state.json", {})
     out, new_state = run_pipeline(args.config, state, fetcher, now)
+    out["state_kind"] = kind
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
-    args.state.mkdir(parents=True, exist_ok=True)
-    (args.state / "state.json").write_text(json.dumps(new_state, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
-    ok = [s for s in out["sources"] if s["ok"]]
-    print(f"{len(out['items'])} items, {len(ok)}/{len([s for s in out['sources'] if s['ok'] is not None])} bronnen ok, {fetcher.requests} verzoeken")
+    save_state(args.state, new_state, meta, now)
+    states = [s["state"] for s in out["sources"]]
+    print(f"{len(out['items'])} items; bronnen: {states.count('ok')} ok, {states.count('partial')} gedeeltelijk, {states.count('failed')} mislukt, {states.count('disabled')} uit; {fetcher.requests} verzoeken; staat: {kind}")
     for s in out["sources"]:
-        if s["ok"] is False:
-            print(f"  bron {s['id']}: {s['error']}")
+        if s["state"] in ("partial", "failed"):
+            print(f"  bron {s['id']} ({s['state']}, {s['failed_calls']}/{s['calls']} aanroepen mislukt): {s['error']}")

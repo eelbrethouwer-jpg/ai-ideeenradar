@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createStore, normalize, parseImport, setStatus, safeHomeHubUrl, emptyState, KEY } from '../../site/js/store.js';
 import { personalScore, rankItems, learnedWeights, buildBriefing } from '../../site/js/rank.js';
 import { buildPrompt, issueUrl, PROMPT_KINDS, describeItem } from '../../site/js/prompts.js';
-import { validateItem, loadData, isStale } from '../../site/js/data.js';
+import { validateItem, loadData, isStale, normalizeSources } from '../../site/js/data.js';
 import { parseRelease, checkReleases } from '../../site/js/releases.js';
 import { formatDate, age } from '../../site/js/format.js';
 
@@ -108,15 +108,17 @@ test('prompts: alle soorten; feiten/schattingen gescheiden; verbod op verzinnen;
   assert.ok(describeItem(item).estimates.length > 0);
 });
 
-test('data: items.json (schema 2) of terugval op de oude lijst; verouderd na 48 uur; fout is eerlijk', async () => {
-  const ok = (body) => async () => ({ ok: true, json: async () => body });
+test('data: items.json (schema 2); verouderd na 48 uur; eerlijke fouten; bronstatus met gedeeltelijke uitval; geen terugval op oude formaten', async () => {
+  const ok = (body) => async () => ({ ok: true, status: 200, json: async () => body });
   const d = await loadData(ok(fixture), Date.parse(NOW) + 3600000);
-  assert.equal(d.legacy, false); assert.equal(d.stale, false); assert.equal(d.items.length, items.length);
+  assert.equal(d.stale, false); assert.equal(d.items.length, items.length); assert.equal(d.error, null);
   assert.equal((await loadData(ok(fixture), Date.parse(NOW) + 49 * 3600000)).stale, true);
-  const legacy = { updated_at: NOW, projects: [{ name: 'a/b', description: 'x', url: 'https://github.com/a/b', stars: 3, new: true }, { name: 'dubbel', description: 'x', url: 'https://github.com/A/B' }, { name: 'slecht', description: 'x', url: 'https://evil.example/x' }] };
-  const fetchLegacy = async (u) => (u.includes('items.json') ? { ok: false } : { ok: true, json: async () => legacy });
-  const l = await loadData(fetchLegacy, Date.parse(NOW)); assert.equal(l.legacy, true); assert.equal(l.items.length, 1);
-  const none = await loadData(async () => { throw new Error('offline'); }); assert.equal(none.items.length, 0); assert.match(none.error, /niet worden geladen/);
+  const missing = await loadData(async () => ({ ok: false, status: 404 })); assert.equal(missing.items.length, 0); assert.match(missing.error, /nog geen publicatie/);
+  const server = await loadData(async () => ({ ok: false, status: 500 })); assert.match(server.error, /niet worden geladen/);
+  const offline = await loadData(async () => { throw new Error('offline'); }); assert.match(offline.error, /niet worden geladen/);
+  const old = await loadData(ok({ updated_at: NOW, projects: [{ name: 'a/b', url: 'https://github.com/a/b' }] })); assert.equal(old.items.length, 0, 'het oude formaat wordt niet meer gebruikt'); assert.match(old.error, /onbekend formaat/);
+  const src = normalizeSources([{ id: 'a', state: 'partial', count: 3, calls: 4, failed_calls: 1, error: 'x' }, { id: 'b', ok: false }, { id: 'c', ok: null }, { id: 'd', ok: true }, { id: 'e', state: 'raar' }, null]);
+  assert.deepEqual(src.map((s) => s.state), ['partial', 'failed', 'disabled', 'ok', 'ok']); assert.equal(src[0].failedCalls, 1);
   assert.equal(isStale('onzin'), true);
 });
 

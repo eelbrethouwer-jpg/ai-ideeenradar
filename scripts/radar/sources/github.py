@@ -43,22 +43,21 @@ def repo_item(raw: dict, category: str | None, source_id: str, source_label: str
 def search(fetcher, cfg: dict, ctx: dict) -> list[dict]:
     items: list[dict] = []
     since = (datetime.strptime(ctx["now"], "%Y-%m-%dT%H:%M:%SZ") - timedelta(days=cfg.get("max_idle_days", 90))).date().isoformat()
-    errors = 0
+    report = ctx["report"]
     for category in ctx["categories"]:
         for query in category.get("queries", []):
             q = f"{query} archived:false fork:false pushed:>={since} stars:>={cfg.get('min_stars', 20)}"
             url = f"{API}/search/repositories?{urllib.parse.urlencode({'q': q, 'sort': 'updated', 'order': 'desc', 'per_page': cfg.get('max_per_query', 15)})}"
             try:
                 data = fetcher.json(url)
-            except FetchError:
-                errors += 1  # één mislukte zoekopdracht stopt de rest niet
+            except FetchError as error:
+                report(cfg["id"], failed=f"zoekopdracht '{query}': {error}")  # één mislukte zoekopdracht stopt de rest niet, maar wordt wél gemeld
                 continue
+            report(cfg["id"], ok=1)
             for raw in (data.get("items", []) if isinstance(data, dict) else []):
                 item = repo_item(raw, category["id"], cfg["id"], "GitHub-zoeken", f"https://github.com/search?q={urllib.parse.quote(query)}&type=repositories", ctx["now"])
                 if item:
                     items.append(item)
-    if errors and not items:
-        raise FetchError("alle GitHub-zoekopdrachten mislukten")
     return items
 
 
@@ -67,15 +66,20 @@ def releases(fetcher, cfg: dict, ctx: dict) -> list[dict]:
     items: list[dict] = []
     seen = ctx["state"].setdefault("release_tags", {})
     repos = list(dict.fromkeys(ctx.get("follow", []) + ctx.get("tracked", [])))[: cfg.get("max_repos", 40)]
-    failures = 0
+    report = ctx["report"]
     for repo in repos:
         if not GITHUB_REPO.match(f"https://github.com/{repo}"):
             continue
         try:
             data = fetcher.json(f"{API}/repos/{repo}/releases/latest")
-        except FetchError:
-            failures += 1
+        except FetchError as error:
+            # Een repository zonder release geeft HTTP 404; dat is geen bronstoring maar "geen release".
+            if "HTTP 404" in str(error):
+                report(cfg["id"], ok=1)
+            else:
+                report(cfg["id"], failed=f"releases van {repo}: {error}")
             continue
+        report(cfg["id"], ok=1)
         if not isinstance(data, dict) or data.get("draft") or data.get("prerelease"):
             continue
         tag = str(data.get("tag_name") or "")[:80]
@@ -92,8 +96,6 @@ def releases(fetcher, cfg: dict, ctx: dict) -> list[dict]:
                         facts={"repo": repo, "tag": tag})
         if item:
             items.append(item)
-    if repos and failures == len(repos):
-        raise FetchError("geen enkele release op te halen")
     return items
 
 
@@ -113,8 +115,10 @@ def hacs_new(fetcher, cfg: dict, ctx: dict) -> list[dict]:
     for name in [n for n in names if n not in known][: cfg.get("max_new", 20)]:
         try:
             raw = fetcher.json(f"{API}/repos/{name}")
-        except FetchError:
+        except FetchError as error:
+            ctx["report"](cfg["id"], failed=f"HACS-detail {name}: {error}")
             continue
+        ctx["report"](cfg["id"], ok=1)
         known.add(name)
         item = repo_item(raw, "homeassistant", cfg["id"], "HACS (nieuw in de lijst)", cfg["url"], ctx["now"])
         if item:
