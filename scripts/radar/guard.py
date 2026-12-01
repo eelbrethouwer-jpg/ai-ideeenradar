@@ -10,10 +10,11 @@ from .state import StateError, load_state, should_run
 parser = argparse.ArgumentParser()
 parser.add_argument("--state", type=Path, required=True)
 parser.add_argument("--event", required=True)
+parser.add_argument("--first-install", action="store_true")
 args = parser.parse_args()
 now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 try:
-    _, meta, _ = load_state(args.state)
+    _, meta, _ = load_state(args.state, first_install=args.first_install)
 except StateError as error:
     # Bij een onbruikbare staat niet overslaan: de run moet juist zichtbaar falen (en dus ingehaald/onderzocht worden).
     print(f"staat niet bruikbaar ({error.kind}); run wordt gestart zodat de fout zichtbaar is", file=sys.stderr)

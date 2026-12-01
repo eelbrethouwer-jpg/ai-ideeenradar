@@ -41,7 +41,7 @@ def _read_json(path: Path):
 
 
 def _validate_items(items: object) -> None:
-    if not isinstance(items, dict):
+    if items is None or not isinstance(items, dict):
         raise StateError("corrupt", "state.json: 'items' ontbreekt of is geen object")
     for key, item in items.items():
         ok = (isinstance(item, dict) and isinstance(key, str) and item.get("id") == key and isinstance(item.get("sources"), list)
@@ -50,13 +50,19 @@ def _validate_items(items: object) -> None:
             raise StateError("corrupt", f"state.json: ongeldig item '{str(key)[:60]}'")
 
 
-def load_state(directory: Path, allow_reset: bool = False) -> tuple[dict, dict, str]:
-    """Geeft (staat, meta, soort). soort = 'new' (eerste installatie) of 'ok' (of 'reset' bij expliciete toestemming)."""
+def load_state(directory: Path, allow_reset: bool = False, first_install: bool = False) -> tuple[dict, dict, str]:
+    """Geeft (staat, meta, soort). soort = 'new' (eerste installatie) of 'ok' (of 'reset' bij expliciete toestemming).
+    Een echte eerste installatie moet EXPLICIET worden gemeld (`first_install`: de workflow weet dat de data-branch nog niet bestond).
+    Een bestaande, maar lege map of branch is dus nooit "nieuw": dat zou data die is kwijtgeraakt stil vervangen."""
     state_path, meta_path = directory / STATE_FILE, directory / META_FILE
     has_state, has_meta = state_path.exists(), meta_path.exists()
     other = [p for p in directory.iterdir() if p.name != ".git"] if directory.exists() else []
     if not has_state and not has_meta and not other:
-        return {}, {}, "new"  # lege map of nieuwe data-branch: echte eerste installatie
+        if first_install:
+            return {}, {}, "new"
+        if allow_reset:
+            return {}, {}, "reset"
+        raise StateError("missing", "de map met de staat is leeg terwijl dit geen gemelde eerste installatie is (bestaande branch zonder bestanden?)")
     try:
         if not has_state:
             raise StateError("missing", "state.json ontbreekt terwijl de data-branch al bestaat (data kwijt of onvolledige checkout)")
@@ -68,7 +74,7 @@ def load_state(directory: Path, allow_reset: bool = False) -> tuple[dict, dict, 
             raise StateError("corrupt", "state.json: ongeldig 'state_schema'")
         if schema > STATE_SCHEMA:
             raise StateError("schema_newer", f"state.json heeft schema {schema}, deze versie kent tot {STATE_SCHEMA}")
-        _validate_items(state.get("items", {}))
+        _validate_items(state.get("items"))  # verplicht veld: een staat zonder "items" is onvolledig, geen lege historie
         meta = {}
         if has_meta:
             meta = _read_json(meta_path)
@@ -91,7 +97,8 @@ def write_json_atomic(path: Path, data: object) -> None:
 def save_state(directory: Path, state: dict, meta: dict, now: str, success_day: str | None = None) -> None:
     """Schrijft state en meta atomisch. `success_day` wordt pas gezet nadat de publicatie is geslaagd (zie de deploy-stap)."""
     state = {**state, "state_schema": STATE_SCHEMA}
-    meta = {**meta, "state_schema": STATE_SCHEMA, "last_run_at": now, "runs": int(meta.get("runs", 0)) + 1}
+    # De dag van de VERZAMELING (niet van de deployment) wordt vastgelegd; de deploystap markeert precies die dag als geslaagd.
+    meta = {**meta, "state_schema": STATE_SCHEMA, "last_run_at": now, "last_collected_day": amsterdam_day(now), "last_collected_at": now, "runs": int(meta.get("runs", 0)) + 1}
     if success_day:
         meta["last_success_day"] = success_day
     write_json_atomic(directory / STATE_FILE, state)
@@ -99,13 +106,14 @@ def save_state(directory: Path, state: dict, meta: dict, now: str, success_day: 
 
 
 def mark_success(directory: Path, now: str) -> str:
-    """Legt vast dat de publicatie van vandaag (Amsterdamse dag) is geslaagd. Raakt state.json niet aan."""
-    meta = {}
-    if (directory / META_FILE).exists():
-        meta = _read_json(directory / META_FILE)
-        if not isinstance(meta, dict):
-            raise StateError("corrupt", "meta.json is geen object")
-    day = amsterdam_day(now)
+    """Legt vast dat de gepubliceerde momentopname is geslaagd, voor de dag waarop die is VERZAMELD (niet de klokdag van de deploy:
+    een verzameling van 23:55 die om 00:05 wordt gedeployed telt voor de eerste dag). Raakt state.json niet aan."""
+    if not (directory / META_FILE).exists():
+        raise StateError("missing", "meta.json ontbreekt; er is niets om als geslaagd te markeren")
+    meta = _read_json(directory / META_FILE)
+    if not isinstance(meta, dict) or not isinstance(meta.get("last_collected_day"), str):
+        raise StateError("corrupt", "meta.json mist 'last_collected_day'")
+    day = meta["last_collected_day"]
     write_json_atomic(directory / META_FILE, {**meta, "state_schema": STATE_SCHEMA, "last_success_day": day, "last_success_at": now})
     return day
 

@@ -151,12 +151,13 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--config", type=Path, default=Path("config"))
     parser.add_argument("--state", type=Path, required=True, help="map met state.json en meta.json (data-branch)")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--first-install", action="store_true", help="de data-branch bestond nog niet (door de workflow vastgesteld); alleen dan is een lege map een eerste installatie")
     parser.add_argument("--allow-reset", action="store_true", help="alleen na bewuste keuze: een ontbrekende of corrupte staat vervangen door een lege")
     args = parser.parse_args(argv)
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     allow_reset = args.allow_reset or os.environ.get("RADAR_ALLOW_RESET") == "1"
     try:
-        state, meta, kind = load_state(args.state, allow_reset=allow_reset)
+        state, meta, kind = load_state(args.state, allow_reset=allow_reset, first_install=args.first_install or os.environ.get("RADAR_FIRST_INSTALL") == "1")
     except StateError as error:
         print(f"STAAT NIET BRUIKBAAR ({error.kind}): {error}. De run stopt; de vorige publicatie en de data-branch blijven ongemoeid. "
               "Herstel de data-branch of start bewust met --allow-reset.", file=sys.stderr)

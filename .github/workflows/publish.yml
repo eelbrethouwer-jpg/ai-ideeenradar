@@ -62,7 +62,7 @@ jobs:
           set +e; git ls-remote --exit-code --heads "$url" data >/dev/null 2>&1; rc=$?; set -e
           case "$rc" in
             0) git clone --quiet --depth 1 --branch data "$url" state ;;
-            2) echo "data-branch bestaat nog niet: eerste installatie"; mkdir state && git -C state init -q -b data && git -C state remote add origin "$url" ;;
+            2) echo "data-branch bestaat nog niet: eerste installatie"; echo "RADAR_FIRST_INSTALL=1" >> "$GITHUB_ENV"; mkdir state && git -C state init -q -b data && git -C state remote add origin "$url" ;;
             *) echo "::error::Kan de data-branch niet controleren (git ls-remote gaf code $rc). Geen lege staat aannemen; run stopt."; exit 1 ;;
           esac
       - id: guard
