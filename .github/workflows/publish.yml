@@ -30,7 +30,7 @@ jobs:
       - name: Zoek openbare projecten
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 scripts/collect.py --output site/data/projects.json
+        run: python3 scripts/collect.py --output site/data/projects.json --previous-url https://eelbrethouwer-jpg.github.io/ai-ideeenradar/data/projects.json
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
