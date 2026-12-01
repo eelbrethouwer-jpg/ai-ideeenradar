@@ -31,11 +31,12 @@ TRACKING = re.compile(r"^(utm_.*|fbclid|gclid|mc_(cid|eid)|ref|ref_src|source|ig
 def canonical_key(url: str) -> str:
     """Eén sleutel per project: GitHub-repo's hoofdletterongevoelig; overige URL's zonder fragment en zonder bekende tracking-parameters.
     Parameters die de pagina identificeren (bijv. `id` bij Hacker News) blijven bewaard, anders vallen verschillende pagina's samen."""
-    match = GITHUB_REPO.match(url)
-    if match:
-        return f"github:{match.group(1).lower()}/{match.group(2).lower()}"
     path, _, rest = url.partition("#")[0].partition("?")
     params = sorted(p for p in rest.split("&") if p and not TRACKING.match(p.split("=", 1)[0]))
+    # Eerst fragment en tracking verwijderen, pas daarna herkennen we een GitHub-repository (anders komt dezelfde repo met #readme of ?utm_source onder een andere sleutel).
+    match = GITHUB_REPO.match(path) if not params else None
+    if match:
+        return f"github:{match.group(1).lower()}/{match.group(2).lower()}"
     host, _, tail = re.sub(r"^https://(www\.)?", "", path).partition("/")
     # Alleen de hostnaam is hoofdletterongevoelig; een pad (bijv. release-tags `v1-RC` en `v1-rc`) en parameters behouden hun hoofdletters.
     base = host.lower() + ("/" + tail.rstrip("/") if tail.rstrip("/") else "") + ("?" + "&".join(params) if params else "")
