@@ -5,6 +5,7 @@ import { rankItems, personalScore, buildBriefing, learnedWeights, itemText, hasW
 import { buildPrompt, PROMPT_KINDS, issueUrl, describeItem } from './prompts.js';
 import { formatDate, formatDateTime, age, KIND_LABELS, num } from './format.js';
 import { checkReleases } from './releases.js';
+import { assess, ASSESS_NOTE } from './assess.js';
 
 const store = createStore();
 const ROUTES = [['vandaag', 'Vandaag'], ['ontdekken', 'Ontdekken'], ['ideeen', 'Mijn ideeën'], ['projecten', 'Projecten'], ['volgen', 'Volgen'], ['instellingen', 'Instellingen']];
@@ -41,6 +42,9 @@ function analysis(item) {
       h('div', {}, h('h4', { text: 'Geverifieerde feiten (uit de bron)' }), h('ul', { class: 'plain' }, ...d.facts.map((f) => h('li', { text: f.replace(/^- /, '') })))),
       h('div', {}, h('h4', { text: 'Schattingen van de radar' }), d.estimates.length ? h('ul', { class: 'plain' }, ...d.estimates.map((f) => h('li', { text: f.replace(/^- /, '') }))) : h('p', { class: 'hint', text: 'Geen schattingen mogelijk.' }),
         h('p', { class: 'hint', text: 'Schattingen zijn regelgebaseerd en niet gecontroleerd; er is geen AI gebruikt.' }))),
+    h('div', { class: 'assess' }, h('h4', { text: 'Praktische beoordeling (schatting)' }),
+      h('ul', { class: 'plain' }, ...assess(item).map((a) => h('li', { class: 'assess-' + a.level }, h('strong', { text: a.label + ': ' }), a.value, h('span', { class: 'hint', text: ' (' + a.basis.join('; ') + ')' })))),
+      h('p', { class: 'hint', text: ASSESS_NOTE })),
     item.relevant_for.length ? h('div', {}, h('h4', { text: 'Mogelijk relevant voor je projecten (schatting)' }), h('ul', { class: 'plain' }, ...item.relevant_for.map((r) => h('li', { text: `${projectLabel(r.id)}: ${r.evidence}` })))) : null,
     h('h4', { text: 'Bronnen' }), h('ul', { class: 'plain' }, ...item.sources.map((s) => h('li', {}, link(s.label, s.url), ` · opgehaald ${formatDate(s.fetched_at)}`))));
 }

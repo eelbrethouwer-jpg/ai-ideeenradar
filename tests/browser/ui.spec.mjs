@@ -272,6 +272,21 @@ if (axe) {
   });
 }
 
+await run('Praktische beoordeling: installatie, kosten, hardware en privacy per ontdekking, als schatting zonder AI', async () => {
+  const { page, context, problems } = await open({ width: 390, height: 800 });
+  await go(page, 'ontdekken');
+  const first = page.locator('#view .card details.analysis').first();
+  await first.locator('summary').click();
+  const box = first.locator('.assess');
+  await box.waitFor();
+  const text = await box.innerText();
+  for (const label of ['Installatiecomplexiteit', 'Indicatieve kosten', 'Hardwarevereisten', 'Privacy en beveiliging']) assert.ok(text.includes(label), label);
+  assert.match(text, /zonder AI/); assert.match(text, /Installeer of voer niets uit/);
+  assert.ok(await noHScroll(page), 'geen horizontaal scrollen met de beoordeling open');
+  assert.deepEqual(await page.evaluate(() => window.__csp), []); assert.deepEqual(problems, []);
+  await context.close();
+});
+
 await browser.close(); server.close();
 console.log(`\n${passed} geslaagd, ${failed} mislukt`);
 process.exit(failed ? 1 : 0);
