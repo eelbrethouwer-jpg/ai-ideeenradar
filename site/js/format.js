@@ -17,5 +17,5 @@ export function age(iso, now = Date.now()) {
   return days < 60 ? `${days} dagen geleden` : `${Math.round(days / 30)} maanden geleden`;
 }
 
-export const KIND_LABELS = { project: 'Project', release: 'Nieuwe versie', model: 'Model', paper: 'Publicatie', article: 'Artikel', discussion: 'Discussie' };
+export const KIND_LABELS = { project: 'Project', release: 'Nieuwe versie', model: 'Model', paper: 'Publicatie', article: 'Artikel', discussion: 'Discussie', eigen: 'Eigen idee' };
 export const num = (n) => Number(n).toLocaleString('nl-NL');

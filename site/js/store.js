@@ -9,7 +9,7 @@ export const FEEDBACK_LABELS = { meer: 'Meer hiervan', minder: 'Minder hiervan',
 const MAX_NOTE = 4000;
 const MAX_ITEMS = 2000;
 // Sleutels uit de pijplijn: `github:eigenaar/repo` of `url:host/pad?id=1` (met query en %-codering). Het voorvoegsel sluit sleutels als `__proto__` uit.
-const ID = /^(?:github|url):[^\s<>"'`\\]{1,600}$/;
+const ID = /^(?:github|url|own):[^\s<>"'`\\]{1,600}$/;
 const CATEGORY_ID = /^[a-z0-9_-]{1,40}$/;
 
 export const emptyState = () => ({
@@ -117,6 +117,25 @@ export function parseImport(textValue) {
 }
 
 /** Zet de status van een idee en bewaart de historie van eerdere beoordelingen. */
+/** Normaliseert een titel voor dubbele-ideeën-detectie: kleine letters, zonder leestekens en dubbele spaties. */
+export const titleKey = (t) => String(t ?? '').toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/**
+ * Legt een EIGEN idee vast (zonder ontdekking uit de radar). Alleen in deze browser; nooit een uitvoering of installatie.
+ * Geeft { ok:true, id } of { ok:false, reason }. Een https-link is optioneel; andere schema's worden geweigerd. Dubbele titels (ook van ontdekkingen) worden gemeld, niet toegevoegd.
+ */
+export function addOwnIdea(state, { title, summary = '', url = '', project = '' }, now, rand = Math.random) {
+  const t = text(title, 140).trim(); if (!t) return { ok: false, reason: 'Geef het idee een titel.' };
+  const u = String(url ?? '').trim();
+  if (u && !/^https:\/\/[^\s<>"']{1,492}$/.test(u)) return { ok: false, reason: 'Een link moet met https:// beginnen.' };
+  if (Object.keys(state.backlog).length >= MAX_ITEMS) return { ok: false, reason: 'Je backlog is vol (2000 ideeën).' };
+  const key = titleKey(t);
+  if (Object.values(state.backlog).some((b) => titleKey(b.snapshot?.title) === key)) return { ok: false, reason: 'Dit idee staat al in je lijst (zelfde titel).' };
+  const id = 'own:' + Date.parse(now).toString(36) + '-' + Math.floor(rand() * 36 ** 6).toString(36).padStart(6, '0');
+  state.backlog[id] = { status: 'bewaard', favorite: false, priority: 0, rating: 0, notes: '', tags: [], projects: project ? [text(project, 40)] : [], history: [{ at: now, status: 'bewaard', rating: 0, note: 'eigen idee vastgelegd' }], snapshot: { title: t, url: u, summary: text(summary, 320).trim(), kind: 'eigen' }, compare: false };
+  return { ok: true, id };
+}
+
 export function setStatus(state, item, status, now) {
   const b = state.backlog[item.id] ?? { status: 'nieuw', favorite: false, priority: 0, rating: 0, notes: '', tags: [], projects: [], history: [], snapshot: {}, compare: false };
   if (b.status !== status) b.history = [...(b.history ?? []), { at: now, status, rating: b.rating, note: '' }];
