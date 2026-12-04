@@ -118,15 +118,23 @@ function section(title, rows, note) {
 function savedRow(b) { return h('article', { class: 'card compact' }, h('h3', {}, b.snapshot.url ? link(b.snapshot.title || b.id, b.snapshot.url) : h('span', { text: b.snapshot.title || b.id })), h('p', { class: 'meta', text: `${STATUS_LABELS[b.status]}${b.favorite ? ' · ★' : ''}${b.notes ? ' · notitie aanwezig' : ''}` })); }
 
 function banner() {
-  const msgs = [];
-  if (data.error) msgs.push(['warn', data.error]);
-  if (!data.error && data.stale) msgs.push(['warn', `Gegevens zijn verouderd (laatste momentopname: ${data.generatedAt ? formatDateTime(data.generatedAt) : 'onbekend'}). De dagelijkse verzameling is mogelijk vertraagd of mislukt.`]);
+  /** Meldingen over de kwaliteit van de gegevens zijn rustig ingeklapt (één regel); meldingen over je EIGEN gegevens (niet bewaard, onleesbaar) blijven altijd zichtbaar. */
+  const quality = [], own = [];
+  if (data.error) own.push(['warn', data.error]);
+  if (!data.error && data.stale) quality.push(['warn', `Gegevens zijn verouderd (laatste momentopname: ${data.generatedAt ? formatDateTime(data.generatedAt) : 'onbekend'}). De dagelijkse verzameling is mogelijk vertraagd of mislukt.`, 'gegevens verouderd']);
   const failed = data.sources.filter((s) => s.state === 'failed'), partial = data.sources.filter((s) => s.state === 'partial');
-  if (failed.length) msgs.push(['warn', `Bronnen die niets leverden: ${failed.map((s) => s.id).join(', ')}. Wat je ziet komt van de overige bronnen.`]);
-  if (partial.length) msgs.push(['info', `Bronnen met deels mislukte aanroepen: ${partial.map((s) => `${s.id} (${s.failedCalls} van ${s.calls})`).join(', ')}. Mogelijk ontbreekt een deel van de resultaten.`]);
-  if (!store.isPersisted()) msgs.push(['warn', 'Je keuzes kunnen in deze browser niet worden bewaard (privémodus?). Exporteer ze via Instellingen.']);
-  if (store.wasCorrupt()) msgs.push(['warn', 'Eerder bewaarde persoonlijke gegevens waren onleesbaar en zijn genegeerd.']);
-  return msgs.length ? h('div', { class: 'banners', attrs: { role: 'status' } }, ...msgs.map(([k, t]) => h('p', { class: 'banner ' + k, text: t }))) : null;
+  if (failed.length) quality.push(['warn', `Bronnen die niets leverden: ${failed.map((s) => s.id).join(', ')}. Wat je ziet komt van de overige bronnen.`, `${failed.length} ${failed.length === 1 ? 'bron levert' : 'bronnen leveren'} niets`]);
+  if (partial.length) quality.push(['info', `Bronnen met deels mislukte aanroepen: ${partial.map((s) => `${s.id} (${s.failedCalls} van ${s.calls})`).join(', ')}. Mogelijk ontbreekt een deel van de resultaten.`, `${partial.length} ${partial.length === 1 ? 'bron' : 'bronnen'} deels mislukt`]);
+  if (!store.isPersisted()) own.push(['warn', 'Je keuzes kunnen in deze browser niet worden bewaard (privémodus?). Exporteer ze via Instellingen.']);
+  if (store.wasCorrupt()) own.push(['warn', 'Eerder bewaarde persoonlijke gegevens waren onleesbaar en zijn genegeerd.']);
+  const parts = [];
+  if (quality.length) {
+    const worst = quality.some(([k]) => k === 'warn') ? 'warn' : 'info';
+    parts.push(h('details', { class: 'banner statusbar ' + worst, attrs: { open: ui.open.has('statusbar') }, on: { toggle: (e) => { e.target.open ? ui.open.add('statusbar') : ui.open.delete('statusbar'); } } },
+      h('summary', { text: `Let op: ${quality.map((q) => q[2]).join(' · ')}` }), ...quality.map(([, t]) => h('p', { text: t }))));
+  }
+  for (const [k, t] of own) parts.push(h('p', { class: 'banner ' + k, text: t }));
+  return parts.length ? h('div', { class: 'banners', attrs: { role: 'status' } }, ...parts) : null;
 }
 
 function viewVandaag() {
@@ -167,12 +175,12 @@ function filteredRanked() {
 function viewOntdekken() {
   const list = filteredRanked();
   const cats = [{ id: 'alle', label: 'Alles' }, ...data.categories.filter((c) => store.get().profile.categories[c.id]?.enabled !== false), ...store.get().profile.custom];
-  const search = h('input', { attrs: { type: 'search', id: 'zoek', placeholder: 'Zoek in titel, samenvatting en onderwerpen…', value: ui.query, 'aria-label': 'Zoeken', autocomplete: 'off' }, on: { input: (e) => { ui.query = e.target.value; ui.shown = 30; renderKeepFocus('zoek'); } } });
+  const search = h('input', { attrs: { type: 'search', id: 'zoek', placeholder: 'Zoek in titel of onderwerp…', value: ui.query, 'aria-label': 'Zoeken', autocomplete: 'off' }, on: { input: (e) => { ui.query = e.target.value; ui.shown = 30; renderKeepFocus('zoek'); } } });
   const sel = (label, value, options, set) => h('label', { class: 'sel' }, label, h('select', { on: { change: (e) => { set(e.target.value); ui.shown = 30; render(); } } }, ...options.map(([v, l]) => h('option', { text: l, attrs: { value: v, selected: v === value } }))));
   const compare = ui.compare.length >= 2 ? compareTable() : null;
   return h('div', {}, banner(), h('h1', { text: 'Ontdekken' }),
     h('div', { class: 'toolbar' }, search,
-      h('div', { class: 'chips', attrs: { role: 'group', 'aria-label': 'Categorie' } }, ...cats.map((c) => h('button', { class: 'chip' + (ui.category === c.id ? ' on' : ''), text: c.label, attrs: { type: 'button', 'aria-pressed': ui.category === c.id }, on: { click: () => { ui.category = c.id; ui.shown = 30; render(); } } }))),
+      h('div', { class: 'chips scrollrow', attrs: { role: 'group', 'aria-label': 'Categorie' } }, ...cats.map((c) => h('button', { class: 'chip' + (ui.category === c.id ? ' on' : ''), text: c.label, attrs: { type: 'button', 'aria-pressed': ui.category === c.id }, on: { click: () => { ui.category = c.id; ui.shown = 30; render(); } } }))),
       h('div', { class: 'row' }, sel('Soort', ui.kind, [['alle', 'Alle soorten'], ...Object.entries(KIND_LABELS)], (v) => { ui.kind = v; }), sel('Sorteren', ui.sort, [['relevantie', 'Relevantie'], ['nieuwste', 'Nieuw ontdekt'], ['activiteit', 'Laatste activiteit']], (v) => { ui.sort = v; }),
         h('label', { class: 'check' }, h('input', { attrs: { type: 'checkbox', checked: ui.onlyNew }, on: { change: (e) => { ui.onlyNew = e.target.checked; ui.shown = 30; render(); } } }), ' Alleen nieuw'))),
     h('p', { class: 'count', attrs: { role: 'status' }, text: `${num(list.length)} resultaten${data.items.length - rankItems(data.items, store.get()).length > 0 ? ` (${data.items.length - rankItems(data.items, store.get()).length} verborgen door je profiel of feedback)` : ''}` }),
@@ -212,7 +220,7 @@ function viewIdeeen() {
   const st = store.get();
   const entries = Object.entries(st.backlog).filter(([, b]) => ui.status === 'alle' || b.status === ui.status || (ui.status === 'favoriet' && b.favorite));
   const counts = Object.fromEntries(STATUSES.map((s) => [s, Object.values(st.backlog).filter((b) => b.status === s).length]));
-  const filter = h('div', { class: 'chips', attrs: { role: 'group', 'aria-label': 'Status' } }, ...[['alle', `Alles (${Object.keys(st.backlog).length})`], ['favoriet', 'Favorieten'], ...STATUSES.map((s) => [s, `${STATUS_LABELS[s]} (${counts[s]})`])].map(([id, l]) => h('button', { class: 'chip' + (ui.status === id ? ' on' : ''), text: l, attrs: { type: 'button', 'aria-pressed': ui.status === id }, on: { click: () => { ui.status = id; render(); } } })));
+  const filter = h('div', { class: 'chips scrollrow', attrs: { role: 'group', 'aria-label': 'Status' } }, ...[['alle', `Alles (${Object.keys(st.backlog).length})`], ['favoriet', 'Favorieten'], ...STATUSES.map((s) => [s, `${STATUS_LABELS[s]} (${counts[s]})`])].map(([id, l]) => h('button', { class: 'chip' + (ui.status === id ? ' on' : ''), text: l, attrs: { type: 'button', 'aria-pressed': ui.status === id }, on: { click: () => { ui.status = id; render(); } } })));
   return h('div', {}, banner(), h('h1', { text: 'Mijn ideeën' }), h('p', { class: 'lead', text: 'Je persoonlijke innovatiebacklog. Alles blijft op dit apparaat; exporteer via Instellingen om het te bewaren of te verplaatsen.' }), ownIdeaForm(), filter,
     entries.length === 0 ? h('p', { class: 'empty', text: 'Nog niets bewaard. Tik op een ontdekking op "+ Bewaar", kies onder "Beoordelen en uitwerken" een status, of leg hierboven een eigen idee vast.' }) : h('div', { class: 'list' }, ...entries.map(([id, b]) => ideaCard(id, b))));
 }
@@ -302,7 +310,14 @@ function announce(text) { const el = $('live'); el.textContent = ''; setTimeout(
 function renderKeepFocus(id) { const el = $(id); const pos = el?.selectionStart ?? 0; render(); const n = $(id); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }
 function renderNav() {
   const r = route();
-  $('nav').replaceChildren(...ROUTES.map(([id, label]) => h('a', { text: label, attrs: { href: `#/${id}`, 'aria-current': r === id ? 'page' : undefined } })));
+  const nav = $('nav');
+  nav.replaceChildren(...ROUTES.map(([id, label]) => h('a', { text: label, attrs: { href: `#/${id}`, 'aria-current': r === id ? 'page' : undefined } })));
+  // Op een smalle telefoon past niet elk tabblad: houd het actieve tabblad in beeld en toon een lichte rand zolang er meer tabbladen rechts liggen.
+  const more = () => nav.classList.toggle('more', nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 4);
+  const cur = nav.querySelector('[aria-current=page]');
+  if (cur && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = Math.max(0, cur.offsetLeft - (nav.clientWidth - cur.offsetWidth) / 2);
+  more();
+  if (!nav.dataset.bound) { nav.dataset.bound = '1'; nav.addEventListener('scroll', more, { passive: true }); window.addEventListener('resize', more); }
 }
 function renderTopLink() {
   const url = store.get().settings.homehubUrl;

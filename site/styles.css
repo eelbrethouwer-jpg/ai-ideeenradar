@@ -55,3 +55,18 @@ label.btn:focus-within{outline:3px solid var(--accent);outline-offset:2px}
 .quick{margin:.2rem 0 0}
 .quick .chip{min-height:44px}
 details.actions input,details.actions textarea,details.actions select{width:100%;margin:.3rem 0;box-sizing:border-box}
+
+/* mobiele leesbaarheid */
+.view{scroll-margin-top:64px}
+.banners .statusbar{padding:0 .8rem}.banners .statusbar summary{min-height:44px;font-size:.92rem;font-weight:600;line-height:1.3;padding:.3rem 0}.banners .statusbar p{margin:.2rem 0 .6rem;font-size:.9rem}
+@media (max-width:719px){
+ .chips.scrollrow{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin-inline:-16px;padding-inline:16px;scroll-padding-inline:16px}
+ .chips.scrollrow::-webkit-scrollbar{display:none}.chips.scrollrow>*{flex:0 0 auto;white-space:nowrap}
+ .nav.more{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent)}
+}
+@media (max-width:719px){
+ .toolbar>.row{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+ .toolbar>.row>.check{grid-column:1/-1}
+ .toolbar>.row>.sel{display:flex;flex-direction:column;align-items:stretch;gap:.15rem;min-height:0;font-size:.85rem;color:var(--muted)}
+ .toolbar>.row>.sel select{width:100%;max-width:100%;color:var(--text);font-size:1rem}
+}

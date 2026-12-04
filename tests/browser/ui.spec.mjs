@@ -230,6 +230,10 @@ await run('verouderde gegevens, ontbrekende publicatie, onbekend formaat en bron
   assert.match(await r.page.locator('.banner.warn').first().innerText(), /verouderd/); await r.context.close();
   mode.items = { ...fixture, sources: [{ id: 'bron-kapot', state: 'failed', ok: false, error: 'HTTP 503' }, { id: 'bron-deels', state: 'partial', ok: false, calls: 4, failed_calls: 1, count: 9 }, { id: 'bron-goed', state: 'ok', ok: true, count: 5 }] };
   r = await open({ width: 1280, height: 800 });
+  const compact = await r.page.locator('.statusbar summary').innerText();   // één rustige regel, details ingeklapt
+  assert.match(compact, /bron levert niets|bronnen leveren niets/); assert.match(compact, /deels mislukt/);
+  assert.equal(await r.page.locator('.statusbar').evaluate((e) => e.open), false, 'standaard ingeklapt');
+  await r.page.locator('.statusbar summary').click();
   const banners = await r.page.locator('.banners').innerText();
   assert.match(banners, /Bronnen die niets leverden: bron-kapot/); assert.match(banners, /deels mislukte aanroepen: bron-deels \(1 van 4\)/); assert.doesNotMatch(banners, /bron-goed/);
   await r.context.close();
@@ -317,6 +321,24 @@ await run('Ideeën vastleggen vanaf elke plek: Bewaar op een compacte kaart (Van
   await go(page, 'ideeen');
   assert.ok((await page.locator('#view .card h3').allTextContents()).some((t) => t.includes('Slimme BBQ-timer')), 'blijft na herladen');
   assert.ok(await noHScroll(page), 'geen horizontaal scrollen');
+  assert.deepEqual(await page.evaluate(() => window.__csp), []); assert.deepEqual(problems, []);
+  await context.close();
+});
+
+await run('Mobiel leesbaar: filterchips op één scrollbare rij, actief tabblad in beeld, begin van de pagina niet onder de vaste tabbalk', async () => {
+  const { page, context, problems } = await open({ width: 390, height: 844 });
+  await go(page, 'ontdekken');
+  const chips = page.locator('[aria-label=Categorie]');
+  const box = await chips.boundingBox(); assert.ok(box.height < 80, 'categoriefilter is één rij (hoogte ' + box.height + ')');
+  assert.ok(await chips.evaluate((e) => e.scrollWidth > e.clientWidth), 'de rij scrolt horizontaal');
+  assert.ok(await noHScroll(page), 'de pagina zelf scrolt niet horizontaal');
+  await go(page, 'instellingen');
+  const nav = await page.locator('#nav').boundingBox(), tab = await page.locator('#nav [aria-current=page]').boundingBox();
+  assert.ok(tab.x >= nav.x - 1 && tab.x + tab.width <= nav.x + nav.width + 1, 'actief tabblad volledig zichtbaar');
+  const navBottom = nav.y + nav.height; const first = await page.locator('#view > :first-child').boundingBox();
+  assert.ok(first.y >= navBottom - 2, 'eerste blok (' + Math.round(first.y) + ') ligt niet onder de tabbalk (' + Math.round(navBottom) + ')');
+  assert.equal(await page.locator('#zoek').count(), 0); await go(page, 'ontdekken');
+  assert.ok((await page.locator('#zoek').getAttribute('placeholder')).length <= 30, 'de zoektekst past op een telefoon');
   assert.deepEqual(await page.evaluate(() => window.__csp), []); assert.deepEqual(problems, []);
   await context.close();
 });
