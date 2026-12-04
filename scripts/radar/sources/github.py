@@ -6,7 +6,7 @@ import urllib.parse
 from datetime import datetime, timedelta, timezone
 
 from ..fetch import FetchError
-from ..model import GITHUB_REPO, new_item, parse_date
+from ..model import GITHUB_REPO, new_item, parse_date, to_int
 
 API = "https://api.github.com"
 
@@ -15,9 +15,9 @@ def repo_facts(raw: dict) -> dict:
     license_obj = raw.get("license") if isinstance(raw.get("license"), dict) else {}
     spdx = license_obj.get("spdx_id")
     return {
-        "stars": int(raw.get("stargazers_count") or 0),
-        "forks": int(raw.get("forks_count") or 0),
-        "open_issues": int(raw.get("open_issues_count") or 0),
+        "stars": to_int(raw.get("stargazers_count")),
+        "forks": to_int(raw.get("forks_count")),
+        "open_issues": to_int(raw.get("open_issues_count")),
         "language": raw.get("language") if isinstance(raw.get("language"), str) else None,
         "license": spdx if isinstance(spdx, str) and spdx not in ("NOASSERTION", "") else None,
         "topics": [t for t in (raw.get("topics") or []) if isinstance(t, str)][:12],

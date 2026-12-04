@@ -12,6 +12,17 @@ SAFE_URL = re.compile(r"^https://[A-Za-z0-9.-]+(?:/[^\s<>\"']*)?$")
 CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
+def to_int(value: object) -> int:
+    """Bron-getallen zijn onbetrouwbaar: alles wat geen (niet-negatief) geheel getal is wordt 0 in plaats van een uitzondering die de hele bron laat uitvallen."""
+    if isinstance(value, bool):
+        return 0
+    try:
+        number = int(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError, OverflowError):
+        return 0
+    return max(0, number)
+
+
 def clean_text(value: object, limit: int) -> str:
     """Bronteksten zijn onbetrouwbare data: besturingstekens en HTML-achtige opmaak eruit, lengte begrensd."""
     text = CONTROL.sub("", str(value or ""))

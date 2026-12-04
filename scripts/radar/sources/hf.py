@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..fetch import FetchError
-from ..model import new_item, parse_date
+from ..model import new_item, parse_date, to_int
 
 
 def run(fetcher, cfg: dict, ctx: dict) -> list[dict]:
@@ -17,10 +17,10 @@ def run(fetcher, cfg: dict, ctx: dict) -> list[dict]:
         tags = [t for t in raw.get("tags", []) if isinstance(t, str)]
         licence = next((t.split(":", 1)[1] for t in tags if t.startswith("license:")), None)
         task = raw.get("pipeline_tag") if isinstance(raw.get("pipeline_tag"), str) else "model"
-        item = new_item(url=f"https://huggingface.co/{raw['id']}", title=raw["id"], summary=f"Model ({task}), {int(raw.get('downloads') or 0)} downloads, {int(raw.get('likes') or 0)} likes.",
+        item = new_item(url=f"https://huggingface.co/{raw['id']}", title=raw["id"], summary=f"Model ({task}), {to_int(raw.get('downloads'))} downloads, {to_int(raw.get('likes'))} likes.",
                         kind="model", source_id=cfg["id"], source_label="Hugging Face", source_url="https://huggingface.co/models?sort=trending", now=ctx["now"],
                         published_at=parse_date(raw.get("createdAt")), updated_at=parse_date(raw.get("lastModified")), category="ai",
-                        facts={"likes": int(raw.get("likes") or 0), "downloads": int(raw.get("downloads") or 0), "license": licence, "topics": [t for t in tags if ":" not in t][:12]})
+                        facts={"likes": to_int(raw.get("likes")), "downloads": to_int(raw.get("downloads")), "license": licence, "topics": [t for t in tags if ":" not in t][:12]})
         if item:
             items.append(item)
     return items

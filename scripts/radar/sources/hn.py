@@ -6,7 +6,7 @@ import urllib.parse
 from datetime import datetime, timedelta
 
 from ..fetch import FetchError
-from ..model import new_item, parse_date
+from ..model import new_item, parse_date, to_int
 
 
 def run(fetcher, cfg: dict, ctx: dict) -> list[dict]:
@@ -24,11 +24,11 @@ def run(fetcher, cfg: dict, ctx: dict) -> list[dict]:
             continue
         ctx["report"](cfg["id"], ok=1)
         for hit in (data.get("hits", []) if isinstance(data, dict) else []):
-            thread = f"https://news.ycombinator.com/item?id={int(hit.get('objectID', 0) or 0)}"
-            item = new_item(url=hit.get("url") or thread, title=str(hit.get("title") or ""), summary=f"Hacker News-discussie ({hit.get('points', 0)} punten, {hit.get('num_comments', 0)} reacties).",
+            thread = f"https://news.ycombinator.com/item?id={to_int(hit.get('objectID'))}"
+            item = new_item(url=hit.get("url") or thread, title=str(hit.get("title") or ""), summary=f"Hacker News-discussie ({to_int(hit.get('points'))} punten, {to_int(hit.get('num_comments'))} reacties).",
                             kind="discussion", source_id=cfg["id"], source_label="Hacker News", source_url=thread, now=ctx["now"],
                             published_at=parse_date(hit.get("created_at")), updated_at=parse_date(hit.get("created_at")), category=category_id,
-                            facts={"hn_points": int(hit.get("points") or 0), "hn_comments": int(hit.get("num_comments") or 0)})
+                            facts={"hn_points": to_int(hit.get("points")), "hn_comments": to_int(hit.get("num_comments"))})
             if item:
                 items.append(item)
         if len(items) >= cfg.get("max_items", 20) * 2:
