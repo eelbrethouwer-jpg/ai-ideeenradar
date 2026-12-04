@@ -1,0 +1,301 @@
+{
+  "schema": "homehub-testpakket/1",
+  "package_id": "ai-ideeenradar-1.0.0",
+  "app": "ai-ideeenradar",
+  "repository": "eelbrethouwer-jpg/ai-ideeenradar",
+  "branch": "nacht/testpakket-ideeenradar",
+  "commit": "bf3f59ccbf8597e9d436a858a99ce23e171b4c98",
+  "version": "feature-ideeen-vastleggen-testpakket.1",
+  "runtime": {
+    "node": ">=22 (getest op 22.23.5)",
+    "playwright": "globaal beschikbaar (via NODE_PATH); getest met Chromium 158",
+    "python": ">=3.10 (getest op 3.13; alleen standaardbibliotheek)"
+  },
+  "os": [
+    "linux"
+  ],
+  "deps": {
+    "lockfiles": [],
+    "install": "geen pakketten nodig voor Python en Node-unittests. Browsertests: globaal Playwright + Chromium. Optioneel axe-core (npm i --no-save axe-core@4.10.2) voor de bestaande toegankelijkheidsscan in ui.spec.mjs; zonder axe meldt ui.spec.mjs dat de scan is overgeslagen."
+  },
+  "network": "localhost",
+  "security_class": "laag",
+  "memory_mb_indicative": 768,
+  "tests": [
+    {
+      "id": "py-bestaand",
+      "title": "Bestaande Python-tests: pijplijn en staat met nep-netwerk (tests/test_pipeline.py)",
+      "kind": "unit",
+      "command": [
+        "node",
+        "testpakket/python-wrapper.mjs",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_pipeline.py"
+      ],
+      "timeout_s": 180,
+      "expected": {
+        "min_passed": 34
+      }
+    },
+    {
+      "id": "js-bestaand",
+      "title": "Bestaande JS-tests: persoonlijke staat, ranking, prompts, data, beoordeling (tests/js)",
+      "kind": "unit",
+      "command": [
+        "node",
+        "--test",
+        "tests/js/assess.test.mjs",
+        "tests/js/personal.test.mjs"
+      ],
+      "timeout_s": 180,
+      "env": {
+        "TZ": "UTC"
+      },
+      "expected": {
+        "min_passed": 30
+      }
+    },
+    {
+      "id": "py-pakket",
+      "title": "Pakket Python: bronnen, dubbelen, relevantie (handberekend), onbereikbaar, kwaadaardige invoer, promptinjectie, geen uitvoering",
+      "kind": "security",
+      "command": [
+        "node",
+        "testpakket/python-wrapper.mjs",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests/pakket",
+        "-p",
+        "test_*.py"
+      ],
+      "timeout_s": 180,
+      "expected": {
+        "min_passed": 22
+      }
+    },
+    {
+      "id": "js-pakket",
+      "title": "Pakket JS: favorieten, afwijzen, ranking, Roadmap-contract, kwaadaardige invoer, onbereikbaar, prompt-begrenzing, statische controle",
+      "kind": "security",
+      "command": [
+        "node",
+        "--test",
+        "tests/pakket/radar-pakket.test.mjs"
+      ],
+      "timeout_s": 180,
+      "env": {
+        "TZ": "UTC"
+      },
+      "expected": {
+        "min_passed": 13
+      }
+    },
+    {
+      "id": "js-alle-amsterdam",
+      "title": "Alle JS-tests in tijdzone Europe/Amsterdam (determinisme)",
+      "kind": "unit",
+      "command": [
+        "node",
+        "--test",
+        "tests/js/assess.test.mjs",
+        "tests/js/personal.test.mjs",
+        "tests/pakket/radar-pakket.test.mjs"
+      ],
+      "timeout_s": 240,
+      "env": {
+        "TZ": "Europe/Amsterdam"
+      },
+      "expected": {
+        "min_passed": 43
+      }
+    },
+    {
+      "id": "py-pakket-hashseed",
+      "title": "Pakket Python met vaste hash-seed (volgorde-onafhankelijkheid)",
+      "kind": "unit",
+      "command": [
+        "node",
+        "testpakket/python-wrapper.mjs",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests/pakket",
+        "-p",
+        "test_*.py"
+      ],
+      "timeout_s": 180,
+      "env": {
+        "PYTHONHASHSEED": "12345"
+      },
+      "expected": {
+        "min_passed": 22
+      }
+    },
+    {
+      "id": "browser-ui-bestaand",
+      "title": "Bestaande browsertest van de interface (ui.spec.mjs, Chromium)",
+      "kind": "browser",
+      "command": [
+        "node",
+        "tests/browser/ui.spec.mjs"
+      ],
+      "timeout_s": 600,
+      "requires": [
+        "chromium"
+      ],
+      "expected": {
+        "min_passed": 13
+      }
+    },
+    {
+      "id": "browser-pakket",
+      "title": "Pakket browsertests: iPhone 390, tablet landscape, desktop; favoriet, afwijzen, doorzetten, kwaadaardig, offline; screenshots",
+      "kind": "browser",
+      "command": [
+        "node",
+        "tests/browser/pakket.spec.mjs"
+      ],
+      "timeout_s": 600,
+      "requires": [
+        "chromium"
+      ],
+      "expected": {
+        "min_passed": 11
+      }
+    }
+  ],
+  "profiles": {
+    "smoke": {
+      "target_minutes": 5,
+      "tests": [
+        "py-bestaand",
+        "js-bestaand",
+        "py-pakket",
+        "js-pakket"
+      ]
+    },
+    "regression": {
+      "target_minutes": 10,
+      "tests": [
+        "py-bestaand",
+        "js-bestaand",
+        "py-pakket",
+        "js-pakket",
+        "browser-ui-bestaand",
+        "browser-pakket"
+      ]
+    },
+    "full": {
+      "target_minutes": 20,
+      "tests": [
+        "py-bestaand",
+        "js-bestaand",
+        "py-pakket",
+        "js-pakket",
+        "js-alle-amsterdam",
+        "py-pakket-hashseed",
+        "browser-ui-bestaand",
+        "browser-pakket"
+      ]
+    }
+  },
+  "fixtures": [
+    "tests/fixtures/",
+    "tests/pakket/fixtures/"
+  ],
+  "expected_outputs": [
+    "testpakket/uitvoer/result-<profiel>.json",
+    "testpakket/uitvoer/junit-<profiel>.xml",
+    "testpakket/uitvoer/screenshots/*.png"
+  ],
+  "manual_checks": [
+    {
+      "id": "iphone-safari-radar",
+      "title": "Radar op een echte iPhone (Safari)",
+      "steps": [
+        "Open de radar (GitHub Pages of lokale kopie) op de iPhone.",
+        "Bewaar een vondst, maak hem favoriet, wijs er een af; herlaad en controleer dat het blijft.",
+        "Exporteer via Instellingen (Bestanden-app)."
+      ],
+      "why": "emulatie in Chromium is geen fysieke Safari-test; WebKit niet uitgevoerd"
+    },
+    {
+      "id": "export-naar-homehub",
+      "title": "Echte export importeren in HomeHub Roadmap",
+      "steps": [
+        "Exporteer uit de radar en importeer in HomeHub Roadmap (branch feature/roadmap-mvp).",
+        "Controleer titel/bron en dat een eigen idee (own:) NIET wordt overgenomen (bekend gat)."
+      ],
+      "why": "het pakket test het formaat tegen een vastgezette kopie van de importer (d808145), niet tegen de draaiende app"
+    },
+    {
+      "id": "echte-bronnen",
+      "title": "Eén echte pijplijnrun met bronnen (buiten dit pakket)",
+      "steps": [
+        "Alleen door de eigenaar, via de bestaande workflow of lokaal met `python3 -m scripts.radar`.",
+        "Controleer bronstatus, bronlinks en dat er niets is geïnstalleerd."
+      ],
+      "why": "dit pakket gebruikt uitsluitend nep-netwerk"
+    }
+  ],
+  "limitations": [
+    "WebKit/Safari NIET UITGEVOERD; geen echte iPhone of tablet.",
+    "axe-core niet geïnstalleerd in de testomgeving: de toegankelijkheidsscan van ui.spec.mjs is overgeslagen (NIET UITGEVOERD).",
+    "Alle bronnen zijn gesimuleerd (nep-netwerk); er is geen echte API-ronde en geen echte rate limit getest.",
+    "Het Roadmap-contract wordt getest tegen een vastgezette kopie van roadmap-data.js uit HomeHub commit d808145 (sha256 in de test); een latere wijziging in HomeHub wordt hier niet gezien.",
+    "De statische controle beperkt zich tot site/ en scripts/; de workflows in .github zijn niet geëvalueerd (geen Actions gedraaid).",
+    "Dit pakket is developer-tested; het is NIET onafhankelijk getest.",
+    "Wijzigingen in de app (B-R1, B-R2) zijn aanvullend op de basis feature/ideeen-vastleggen (348f4dd); zie testpakket/BEVINDINGEN.md."
+  ],
+  "files": {
+    "config/follow.json": "099f69896320cde9e2c0af0df7656b34d4d496b9e409a357452664648f4e78f7",
+    "config/interests.json": "1a87d655cd4a5767ca701e06fd9f435c452d7756cdc55bb7f99ee44fdd69022d",
+    "config/projects.json": "e93f80e11d890d5254cd653071dd9276d618924375f42929232542370abce8e3",
+    "config/sources.json": "3534f7211d1ac3457cb2b88241527dc6f90d50f52363f1357bc0f5ae1552fed3",
+    "scripts/radar/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "scripts/radar/__main__.py": "75ffbfbfeccfd1ea336fb962ed3cc44afb714dec80e57587e016986cbbb09ef2",
+    "scripts/radar/fetch.py": "3d04bce98c98ff916b0a8680eb88b74685f7248f826555e6c0a059ab6ad15d82",
+    "scripts/radar/guard.py": "79ac5d1460eb36b726270729b7011f86fd69d599bf29b706483580043d296ef5",
+    "scripts/radar/mark.py": "86321083faeac94aa60e734af5abf2d115c5d2f23ae3527d567868d3a128db52",
+    "scripts/radar/model.py": "cf69890dcf81920e9a8bd1b766e6e50d688b0545240601f5d6061fcfb12ce98b",
+    "scripts/radar/pipeline.py": "8deb357be8ec3c2a9c340b35cf35d07d10b31e616b998a7e7db2effbf1a4989b",
+    "scripts/radar/score.py": "ea24cb9227587872a4b285f774fdf3a4237438c711993656bc79a3a473edf8e7",
+    "scripts/radar/sources/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "scripts/radar/sources/feeds.py": "bb649f961b5c03f14fd173996fd27590d6589b484f5a3a7ff4428242be82a704",
+    "scripts/radar/sources/github.py": "13725b3a3a3aa8479f6f8ab85f6fe9afb99ff9d4e67206a772f08472634da956",
+    "scripts/radar/sources/hf.py": "1136e07e54441f9a6d8b8680eb5b4d1187d1f737bb201c205864ff7eb529a508",
+    "scripts/radar/sources/hn.py": "e7f265c6713690721b730fd850c676581bb72262b06e1246baafc0f46c077f34",
+    "scripts/radar/state.py": "d61f0789034c220e7479d3a7e9c9bf0fec61f24e5780fd47977e6830f5a2e047",
+    "site/index.html": "fc8bb6b2f5bdef1b8c3215b12cf803e8ded8c318077a3d558662a5883ed96012",
+    "site/js/app.js": "c6924edc2fe8770196af02bfc9fcff144ff2ed0766d54d00883091b608b07a37",
+    "site/js/assess.js": "ee3cd1bfa3341ae69e8acefcc9f6367623802f159e3452185a6a0662ebc6682c",
+    "site/js/data.js": "0a119c8b945bb4f455773b316558a89ec5a96f0b53872a7501f3baec22f6ac7c",
+    "site/js/dom.js": "f13e9edfdf546f1eee0eee1019b5294fac933687255198fe4d08c418307e469c",
+    "site/js/format.js": "83c390cfdbf4f3d7a24f5cb6b1ffcced6d0fefece3415edf986ec6d2462c8e1b",
+    "site/js/prompts.js": "e7c3f3d51efd86c931bfd39fa2de4b08c3686a68183592ff245249676c3cb349",
+    "site/js/rank.js": "b8f846e8e4fae59c35204659853c7a0fdc84ac62436b04e41e1367f82e1a439d",
+    "site/js/releases.js": "6c1f7f7efa7928bcf54c039aa214aab2a294aa15187a878b6138081584525658",
+    "site/js/store.js": "9ba32c60cea9b7b81803f7f3b104343e02f692775d1fb32871ae501234cc6363",
+    "site/styles.css": "6f1e49ae42c3a3734245ee527d41d821949828a072b5f6d8945012ae2f00adfe",
+    "testpakket/bouw-manifest.mjs": "f4596233f606d45be581974c38266a739c0920903b4104b3728507c3ae043096",
+    "testpakket/python-wrapper.mjs": "97485456fe6bee345b289ae5ee491672e3f1e8d52436fcb05b84eda91a4e6b19",
+    "testpakket/run.mjs": "adf0ddff5c550133779a9645de1c63db707843a96228c2abb72702547dec347b",
+    "tests/browser/pakket.spec.mjs": "5f8876510e09164cb62579cae86e514aedf88438c9d735ef7e6714c61b20ed7c",
+    "tests/browser/ui.spec.mjs": "a7de42428d552c85e7b28df39b3c1ccfea5e0edfa811a07eac674bb1b3a3d8e5",
+    "tests/fixtures/items.sample.json": "4aa9ce76c5a1210aab72aea8f36089c006a53dbe34f9e38c8b27d5ec2de64359",
+    "tests/js/assess.test.mjs": "04acba28dc3530eca0a63cb52d666a7f1ba2acbda38fd05277c15ababb028955",
+    "tests/js/personal.test.mjs": "1485ab99bb61b7325135eb524acfc57f4699b7f4d57f7bdf599353bafa397451",
+    "tests/pakket/fixtures/homehub-roadmap-data.d808145.mjs": "7ff4c8ec399a9b27505f653479bd4c621d372760047355b1d04d30af3e30bfa4",
+    "tests/pakket/radar-pakket.test.mjs": "9d78dede9b6b79cc18cb8ab2f61f5b1392e0dc8ce078747c5aa5f309e2d10bbd",
+    "tests/pakket/test_bronnen_veiligheid.py": "6923fc57ad95f5feaa68e263d4dbf80a1f91faf274539c24248cc4f3a0a070e8",
+    "tests/test_pipeline.py": "202bc0112d52cbbc29f291b55924a16967ec9eaea5f9e672a357254b081af1d3"
+  }
+}
