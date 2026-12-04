@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+ <testsuite name="ai-ideeenradar-1.0.0:regression" tests="6" failures="0" skipped="0" time="18.134">
+  <testcase classname="ai-ideeenradar.unit" name="py-bestaand" time="0.297"></testcase>
+  <testcase classname="ai-ideeenradar.unit" name="js-bestaand" time="0.153"></testcase>
+  <testcase classname="ai-ideeenradar.security" name="py-pakket" time="1.455"></testcase>
+  <testcase classname="ai-ideeenradar.security" name="js-pakket" time="0.191"></testcase>
+  <testcase classname="ai-ideeenradar.browser" name="browser-ui-bestaand" time="8.332"></testcase>
+  <testcase classname="ai-ideeenradar.browser" name="browser-pakket" time="7.698"></testcase>
+ </testsuite>
+</testsuites>

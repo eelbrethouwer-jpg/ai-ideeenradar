@@ -1,0 +1,146 @@
+{
+  "schema": "homehub-testpakket-result/1",
+  "package_id": "ai-ideeenradar-1.0.0",
+  "app": "ai-ideeenradar",
+  "repository": "eelbrethouwer-jpg/ai-ideeenradar",
+  "branch": "nacht/testpakket-ideeenradar",
+  "commit": "bf3f59ccbf8597e9d436a858a99ce23e171b4c98",
+  "version": "feature-ideeen-vastleggen-testpakket.1",
+  "profile": "regression",
+  "environment": {
+    "node": "v22.23.5",
+    "platform": "linux",
+    "arch": "x64",
+    "os_release": "6.18.44-fc-v1252",
+    "cpus": 4,
+    "total_mem_mb": 16087
+  },
+  "started_at": "2026-12-04T06:00:18.917Z",
+  "duration_ms": 18134,
+  "target_minutes": 10,
+  "exit_code": 0,
+  "verdict": "geslaagd",
+  "results": [
+    {
+      "id": "py-bestaand",
+      "title": "Bestaande Python-tests: pijplijn en staat met nep-netwerk (tests/test_pipeline.py)",
+      "kind": "unit",
+      "command": "node testpakket/python-wrapper.mjs -m unittest discover -s tests -p test_pipeline.py",
+      "timeout_s": 180,
+      "status": "geslaagd",
+      "reason": "",
+      "exit_code": 0,
+      "duration_ms": 297,
+      "max_rss_kb": null,
+      "counts": {
+        "tests": 34,
+        "passed": 34,
+        "failed": 0,
+        "skipped": 0
+      },
+      "output_tail": "..................................\n----------------------------------------------------------------------\nRan 34 tests in 0.115s\n\nOK\n34 geslaagd, 0 mislukt\n"
+    },
+    {
+      "id": "js-bestaand",
+      "title": "Bestaande JS-tests: persoonlijke staat, ranking, prompts, data, beoordeling (tests/js)",
+      "kind": "unit",
+      "command": "node --test tests/js/assess.test.mjs tests/js/personal.test.mjs",
+      "timeout_s": 180,
+      "status": "geslaagd",
+      "reason": "",
+      "exit_code": 0,
+      "duration_ms": 153,
+      "max_rss_kb": null,
+      "counts": {
+        "tests": 30,
+        "passed": 30,
+        "failed": 0,
+        "skipped": 0
+      },
+      "output_tail": "… \"capital\" geven geen vals signaal\nok 7 - hele woorden: \"ai\" in \"main\", \"gpt\" in \"gptx\"-achtige delen of \"api\" in \"capital\" geven geen vals signaal\n  ---\n  duration_ms: 0.240477\n  type: 'test'\n  ...\n# Subtest: onverwachte invoer breekt niets (ontbrekende velden, verkeerde types)\nok 8 - onverwachte invoer breekt niets (ontbrekende velden, verkeerde types)\n  ---\n  duration_ms: 0.270977\n  type: 'test'\n  ...\n# Subtest: waarschuwingstekst: geen AI, niet gecontroleerd, niets uitvoeren\nok 9 - waarschuwingstekst: geen AI, niet gecontroleerd, niets uitvoeren\n  ---\n  duration_ms: 0.199147\n  type: 'test'\n  ...\n# Subtest: fixture uit de echte pijplijn voldoet aan de validatie (zonder bron geen item)\nok 10 - fixture uit de echte pijplijn voldoet aan de validatie (zonder bron geen item)\n  ---\n  duration_ms: 0.935461\n  type: 'test'\n  ...\n# Subtest: store: kapotte of vreemde gegevens worden genegeerd, nooit uitgevoerd\nok 11 - store: kapotte of vreemde gegevens worden genegeerd, nooit uitgevoerd\n  ---\n  duration_ms: 2.76106\n  type: 'test'\n  ...\n# Subtest: store: bewaren, herladen, corrupte opslag en ontbrekende opslag\nok 12 - store: bewaren, herladen, corrupte opslag en ontbrekende opslag\n  ---\n  duration_ms: 0.774134\n  type: 'test'\n  ...\n# Subtest: backlog: historie van eerdere beoordelingen; export/import rondrit en strikt formaat\nok 13 - backlog: historie van eerdere beoordelingen; export/import rondrit en strikt formaat\n  ---\n  duration_ms: 0.492234\n  type: 'test'\n  ...\n# Subtest: ranking: uitleg per onderdeel; categorie uit of geblokkeerd trefwoord verbergt, met reden\nok 14 - ranking: uitleg per onderdeel; categorie uit of geblokkeerd trefwoord verbergt, met reden\n  ---\n  duration_ms: 1.118945\n  type: 'test'\n  ...\n# Subtest: feedback verbetert aantoonbaar toekomstige aanbevelingen (meer/minder verschuift scores en volgorde)\nok 15 - feedback verbetert aantoonbaar toekomstige aanbevelingen (meer/minder verschuift scores en volgorde)\n  ---\n  duration_ms: 0.594476\n  type: 'test'\n  ...\n# Subtest: \"niet relevant\", \"al bekend\" en afgewezen verbergen precies die items\nok 16 - \"niet relevant\", \"al bekend\" en afgewezen verbergen precies die items\n  ---\n  duration_ms: 0.196368\n  type: 'test'\n  ...\n# Subtest: briefing: compact en begrensd; max 2 per categorie in de top 5; nieuw sinds laatste bezoek\nok 17 - briefing: compact en begrensd; max 2 per categorie in de top 5; nieuw sinds laatste bezoek\n  ---\n  duration_ms: 0.643732\n  type: 'test'\n  ...\n# Subtest: prompts: alle soorten; feiten/schattingen gescheiden; verbod op verzinnen; bron aanwezig; issue-URL begrensd\nok 18 - prompts: alle soorten; feiten/schattingen gescheiden; verbod op verzinnen; bron aanwezig; issue-URL begrensd\n  ---\n  duration_ms: 1.417712\n  type: 'test'\n  ...\n# Subtest: data: items.json (schema 2); verouderd na 48 uur; eerlijke fouten; bronstatus met gedeeltelijke uitval; geen terugval op oude formaten\nok 19 - data: items.json (schema 2); verouderd na 48 uur; eerlijke fouten; bronstatus met gedeeltelijke uitval; geen terugval op oude formaten\n  ---\n  duration_ms: 1.722668\n  type: 'test'\n  ...\n# Subtest: releases: alleen geldige release, geen concept/pre-release, cache van 6 uur, fouten per repo\nok 20 - releases: alleen geldige release, geen concept/pre-release, cache van 6 uur, fouten per repo\n  ---\n  duration_ms: 0.96514\n  type: 'test'\n  ...\n# Subtest: format: onbekende datum blijft onbekend\nok 21 - format: onbekende datum blijft onbekend\n  ---\n  duration_ms: 0.1354\n  type: 'test'\n  ...\n# Subtest: store: canonieke sleutels uit de pijplijn (query, %-codering) blijven bewaard; gevaarlijke sleutels niet (Codex P2)\nok 22 - store: canonieke sleutels uit de pijplijn (query, %-codering) blijven bewaard; gevaarlijke sleutels niet (Codex P2)\n  ---\n  duration_ms: 0.435123\n  type: 'test'\n  ...\n# Subtest: eigen categorie: uitzetten, ander trefwoord en prioriteit werken door in de score (Codex P2)\nok 23 - eigen categorie: uitzetten, ander trefwoord en prioriteit werken door in de score (Codex P2)\n  ---\n  duration_ms: 0.329973\n  type: 'test'\n  ...\n# Subtest: releases: een localStorage die een uitzondering geeft laat de controle niet vastlopen (Codex P2)\nok 24 - releases: een localStorage die een uitzondering geeft laat de controle niet vastlopen (Codex P2)\n  ---\n  duration_ms: 0.196225\n  type: 'test'\n  ...\n# Subtest: data: sleutels worden niet afgekapt; te lange of vreemde sleutels zijn ongeldig, zodat twee items nooit dezelfde sleutel delen (Codex P2)\nok 25 - data: sleutels worden niet afgekapt; te lange of vreemde sleutels zijn ongeldig, zodat twee items nooit dezelfde sleutel delen (Codex P2)\n  ---\n  duration_ms: 0.287287\n  type: 'test'\n  ...\n# Subtest: opslag: een lange (≤ 500 tekens) bron-URL blijft bewaard in de momentopname van een idee (Codex P2)\nok 26 - opslag: een lange (≤ 500 tekens) bron-URL blijft bewaard in de momentopname van een idee (Codex P2)\n  ---\n  duration_ms: 0.230279\n  type: 'test'\n  ...\n# Subtest: eigen idee: wordt vastgelegd met status bewaard, soort eigen, historie en optioneel project\nok 27 - eigen idee: wordt vastgelegd met status bewaard, soort eigen, historie en optioneel project\n  ---\n  duration_ms: 0.890459\n  type: 'test'\n  ...\n# Subtest: eigen idee: lege titel, niet-https-link en dubbele titel (ook van een ontdekking) worden geweigerd\nok 28 - eigen idee: lege titel, niet-https-link en dubbele titel (ook van een ontdekking) worden geweigerd\n  ---\n  duration_ms: 0.444023\n  type: 'test'\n  ...\n# Subtest: eigen idee overleeft normalisatie en export/import (own:-sleutel blijft geldig); HTML/lange tekst wordt begrensd\nok 29 - eigen idee overleeft normalisatie en export/import (own:-sleutel blijft geldig); HTML/lange tekst wordt begrensd\n  ---\n  duration_ms: 0.223075\n  type: 'test'\n  ...\n# Subtest: eigen idee: limiet van 2000 ideeën\nok 30 - eigen idee: limiet van 2000 ideeën\n  ---\n  duration_ms: 3.758563\n  type: 'test'\n  ...\n1..30\n# tests 30\n# suites 0\n# pass 30\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 119.684061\n"
+    },
+    {
+      "id": "py-pakket",
+      "title": "Pakket Python: bronnen, dubbelen, relevantie (handberekend), onbereikbaar, kwaadaardige invoer, promptinjectie, geen uitvoering",
+      "kind": "security",
+      "command": "node testpakket/python-wrapper.mjs -m unittest discover -s tests/pakket -p test_*.py",
+      "timeout_s": 180,
+      "status": "geslaagd",
+      "reason": "",
+      "exit_code": 0,
+      "duration_ms": 1455,
+      "max_rss_kb": null,
+      "counts": {
+        "tests": 22,
+        "passed": 22,
+        "failed": 0,
+        "skipped": 0
+      },
+      "output_tail": "......................\n----------------------------------------------------------------------\nRan 22 tests in 1.254s\n\nOK\n22 geslaagd, 0 mislukt\n"
+    },
+    {
+      "id": "js-pakket",
+      "title": "Pakket JS: favorieten, afwijzen, ranking, Roadmap-contract, kwaadaardige invoer, onbereikbaar, prompt-begrenzing, statische controle",
+      "kind": "security",
+      "command": "node --test tests/pakket/radar-pakket.test.mjs",
+      "timeout_s": 180,
+      "status": "geslaagd",
+      "reason": "",
+      "exit_code": 0,
+      "duration_ms": 191,
+      "max_rss_kb": null,
+      "counts": {
+        "tests": 13,
+        "passed": 13,
+        "failed": 0,
+        "skipped": 0
+      },
+      "output_tail": "TAP version 13\n# Subtest: favoriet bewaren: blijft na herladen; geeft +5 punten met uitleg (handberekend 50 + 5 = 55)\nok 1 - favoriet bewaren: blijft na herladen; geeft +5 punten met uitleg (handberekend 50 + 5 = 55)\n  ---\n  duration_ms: 4.081484\n  type: 'test'\n  ...\n# Subtest: afwijzen: status afgewezen verbergt het item met reden, het blijft vindbaar met includeHidden en de afwijzing overleeft herladen\nok 2 - afwijzen: status afgewezen verbergt het item met reden, het blijft vindbaar met includeHidden en de afwijzing overleeft herladen\n  ---\n  duration_ms: 1.073003\n  type: 'test'\n  ...\n# Subtest: feedback verschuift de score met handberekende waarden: n=1, waarde 1 -> 8*1/(1+3) = 2.0 punten voor categorie en 2.0/2 = 1.0 voor de bron; negatieve feedback verbergt\nok 3 - feedback verschuift de score met handberekende waarden: n=1, waarde 1 -> 8*1/(1+3) = 2.0 punten voor categorie en 2.0/2 = 1.0 voor de bron; negatieve feedback verbergt\n  ---\n  duration_ms: 0.442092\n  type: 'test'\n  ...\n# Subtest: rangorde met vaste fixtures (handberekend): favoriet 58 > gewoon 53 > lage basisscore 43; afgewezen item verborgen\nok 4 - rangorde met vaste fixtures (handberekend): favoriet 58 > gewoon 53 > lage basisscore 43; afgewezen item verborgen\n  ---\n  duration_ms: 0.468737\n  type: 'test'\n  ...\n# Subtest: doorzetten naar de Roadmap: export van de radar wordt door de echte HomeHub-importer (d808145, feature/roadmap-mvp) gelezen; own:-ideeën worden overgeslagen (bekend gat)\nok 5 - doorzetten naar de Roadmap: export van de radar wordt door de echte HomeHub-importer (d808145, feature/roadmap-mvp) gelezen; own:-ideeën worden overgeslagen (bekend gat)\n  ---\n  duration_ms: 2.173255\n  type: 'test'\n  ...\n# Subtest: doorzetten: elke sleutel die de pijplijn produceert (alle fixtureitems) wordt door de Roadmap-importer geaccepteerd\nok 6 - doorzetten: elke sleutel die de pijplijn produceert (alle fixtureitems) wordt door de Roadmap-importer geaccepteerd\n  ---\n  duration_ms: 0.633648\n  type: 'test'\n  ...\n# Subtest: contract-fixture: de gekopieerde importer is ongewijzigd (sha256) zodat de contracttest niet stilletjes afdrijft\nok 7 - contract-fixture: de gekopieerde importer is ongewijzigd (sha256) zodat de contracttest niet stilletjes afdrijft\n  ---\n  duration_ms: 0.584099\n  type: 'test'\n  ...\n# Subtest: kwaadaardige import in de radar: prototype-sleutels, HTML, enorme velden en te veel items worden genormaliseerd, niets wordt uitgevoerd\nok 8 - kwaadaardige import in de radar: prototype-sleutels, HTML, enorme velden en te veel items worden genormaliseerd, niets wordt uitgevoerd\n  ---\n  duration_ms: 28.084984\n  type: 'test'\n  ...\n# Subtest: ongeldige externe items (data/items.json): rare id's, schema's en ontbrekende bronnen worden geweigerd; velden begrensd\nok 9 - ongeldige externe items (data/items.json): rare id's, schema's en ontbrekende bronnen worden geweigerd; velden begrensd\n  ---\n  duration_ms: 0.530826\n  type: 'test'\n  ...\n# Subtest: onbereikbare bronnen in de browserlaag (Volgen): netwerkfout, 403-limiet, 500, kapotte JSON en een vergiftigde cache geven nette meldingen, nooit een uitzondering\nok 10 - onbereikbare bronnen in de browserlaag (Volgen): netwerkfout, 403-limiet, 500, kapotte JSON en een vergiftigde cache geven nette meldingen, nooit een uitzondering\n  ---\n  duration_ms: 1.681483\n  type: 'test'\n  ...\n# Subtest: prompt-injectie in bronteksten: brontekst staat alleen als begrensde data na de instructies; geen sectiekoppen of begrenzingen te vervalsen; prompts blijven lokaal\nok 11 - prompt-injectie in bronteksten: brontekst staat alleen als begrensde data na de instructies; geen sectiekoppen of begrenzingen te vervalsen; prompts blijven lokaal\n  ---\n  duration_ms: 1.118567\n  type: 'test'\n  ...\n# Subtest: geen automatische uitvoering of installatie: statische controle op site/ (geen eval, Function, innerHTML, dynamische import, workers, sockets, beacons; netwerk alleen via data.js en releases.js)\nok 12 - geen automatische uitvoering of installatie: statische controle op site/ (geen eval, Function, innerHTML, dynamische import, workers, sockets, beacons; netwerk alleen via data.js en releases.js)\n  ---\n  duration_ms: 3.434278\n  type: 'test'\n  ...\n# Subtest: gedragstest: het verwerken van brontekst met een installatie-opdracht doet geen enkele aanroep (nep-fetch telt 0) en kopieert niets automatisch\nok 13 - gedragstest: het verwerken van brontekst met een installatie-opdracht doet geen enkele aanroep (nep-fetch telt 0) en kopieert niets automatisch\n  ---\n  duration_ms: 0.463356\n  type: 'test'\n  ...\n1..13\n# tests 13\n# suites 0\n# pass 13\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 148.047175\n"
+    },
+    {
+      "id": "browser-ui-bestaand",
+      "title": "Bestaande browsertest van de interface (ui.spec.mjs, Chromium)",
+      "kind": "browser",
+      "command": "node tests/browser/ui.spec.mjs",
+      "timeout_s": 600,
+      "status": "geslaagd",
+      "reason": "",
+      "exit_code": 0,
+      "duration_ms": 8332,
+      "max_rss_kb": null,
+      "counts": {
+        "tests": 13,
+        "passed": 13,
+        "failed": 0,
+        "skipped": 0
+      },
+      "output_tail": "  (axe-core niet geïnstalleerd: toegankelijkheidsscan overgeslagen)\n\n== ideeënradar interface (Chromium)\n  ok   Vandaag: compacte briefing, zes tabbladen, geen fouten, geen externe verzoeken, geen CSP-schendingen\n  ok   mobiel (390 en 320): geen horizontaal scrollen, aanraakdoelen ≥ 44 px, alle tabbladen bereikbaar\n  ok   Ontdekken: zoeken en categorie filteren; score-uitleg (\"waarom zie ik dit?\")\n  ok   feedback werkt: \"Niet relevant\" verbergt het item en blijft na herladen; \"Meer hiervan\" verandert score en uitleg\n  ok   Mijn ideeën: status, favoriet, notities, tags en historie blijven bewaard; export en import rondrit\n  ok   Instellingen: categorie uitzetten verbergt items; prioriteit en eigen categorie; thema donker; terugknop alleen met veilig adres\n  ok   toetsenbord: na een wijziging blijft de focus op het bewerkte veld, en Tab gaat naar het volgende veld (Codex P2)\n  ok   Prompts: tekst wordt lokaal gemaakt en gekopieerd; conceptissue is een link naar een nieuw issue (niets automatisch)\n  ok   Volgen: repository toevoegen en verwijderen; controle gebruikt alleen de GitHub-API (nep-antwoord) met melding bij fouten\n  ok   verouderde gegevens, ontbrekende publicatie, onbekend formaat en bronuitval (volledig en gedeeltelijk) worden eerlijk gemeld; kapotte items verschijnen niet\n  ok   bronteksten zijn data: HTML in titel en samenvatting wordt als tekst getoond, nooit uitgevoerd\n  ok   Praktische beoordeling: installatie, kosten, hardware en privacy per ontdekking, als schatting zonder AI\n  ok   Ideeën vastleggen vanaf elke plek: Bewaar op een compacte kaart (Vandaag), favoriet, niet relevant, en een eigen idee met dubbele-titelcontrole\n\n13 geslaagd, 0 mislukt\n"
+    },
+    {
+      "id": "browser-pakket",
+      "title": "Pakket browsertests: iPhone 390, tablet landscape, desktop; favoriet, afwijzen, doorzetten, kwaadaardig, offline; screenshots",
+      "kind": "browser",
+      "command": "node tests/browser/pakket.spec.mjs",
+      "timeout_s": 600,
+      "status": "geslaagd",
+      "reason": "",
+      "exit_code": 0,
+      "duration_ms": 7698,
+      "max_rss_kb": null,
+      "counts": {
+        "tests": 11,
+        "passed": 11,
+        "failed": 0,
+        "skipped": 0
+      },
+      "output_tail": "\n== ideeënradar pakket (Chromium)\n  ok   iphone-390x844: alle zes tabbladen bereikbaar, geen horizontale scroll, navigatie in beeld, geen fouten, screenshots\n  ok   tablet-landscape-1280x800: alle zes tabbladen bereikbaar, geen horizontale scroll, navigatie in beeld, geen fouten, screenshots\n  ok   tablet-landscape-1024x600: alle zes tabbladen bereikbaar, geen horizontale scroll, navigatie in beeld, geen fouten, screenshots\n  ok   desktop-1440x900: alle zes tabbladen bereikbaar, geen horizontale scroll, navigatie in beeld, geen fouten, screenshots\n  ok   favoriet: tik op de ster bewaart het idee, blijft na herladen en staat onder Favorieten in Mijn ideeën\n  ok   afwijzen: status Afgewezen verbergt de ontdekking in Ontdekken met telling, de afwijzing blijft na herladen\n  ok   doorzetten naar de Roadmap: export uit de interface wordt door de echte HomeHub-importer gelezen (Interessant, feedback voor project); eigen idee wordt overgeslagen (bekend gat)\n  ok   kwaadaardige bronteksten en prompt-injectie: tekst als tekst getoond, geen uitvoering, onveilige links verdwenen, alle knoppen en prompts doen geen verzoek, venster of download\n  ok   kwaadaardige import via Instellingen: HTML/prototype-sleutels/enorme velden → genormaliseerd, geen vervuiling, geen uitvoering; te groot bestand wordt geweigerd\n  ok   onbereikbare bronnen: Volgen met onbereikbaar GitHub meldt \"Niet bereikbaar\", weigert vreemde repo-namen en vraagt alleen vaste releases-URL's op\n  ok   offline na laden: de pagina blijft bruikbaar (favoriet bewaren werkt lokaal), er gaat niets de deur uit\n\n11 geslaagd, 0 mislukt\n"
+    }
+  ],
+  "totals": {
+    "passed": 6,
+    "failed": 0,
+    "not_run": 0,
+    "manual": 0
+  },
+  "note": "Lokaal pakketresultaat; geen onafhankelijke validatie. Een niet-uitgevoerde test is geen geslaagde test."
+}

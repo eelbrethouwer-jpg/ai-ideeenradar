@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+ <testsuite name="ai-ideeenradar-1.0.0:smoke" tests="4" failures="0" skipped="0" time="2.106">
+  <testcase classname="ai-ideeenradar.unit" name="py-bestaand" time="0.244"></testcase>
+  <testcase classname="ai-ideeenradar.unit" name="js-bestaand" time="0.195"></testcase>
+  <testcase classname="ai-ideeenradar.security" name="py-pakket" time="1.496"></testcase>
+  <testcase classname="ai-ideeenradar.security" name="js-pakket" time="0.167"></testcase>
+ </testsuite>
+</testsuites>

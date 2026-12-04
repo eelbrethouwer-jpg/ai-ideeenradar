@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+ <testsuite name="ai-ideeenradar-1.0.0:full" tests="8" failures="0" skipped="0" time="19.621">
+  <testcase classname="ai-ideeenradar.unit" name="py-bestaand" time="0.246"></testcase>
+  <testcase classname="ai-ideeenradar.unit" name="js-bestaand" time="0.208"></testcase>
+  <testcase classname="ai-ideeenradar.security" name="py-pakket" time="1.339"></testcase>
+  <testcase classname="ai-ideeenradar.security" name="js-pakket" time="0.177"></testcase>
+  <testcase classname="ai-ideeenradar.unit" name="js-alle-amsterdam" time="0.177"></testcase>
+  <testcase classname="ai-ideeenradar.unit" name="py-pakket-hashseed" time="1.301"></testcase>
+  <testcase classname="ai-ideeenradar.browser" name="browser-ui-bestaand" time="8.671"></testcase>
+  <testcase classname="ai-ideeenradar.browser" name="browser-pakket" time="7.489"></testcase>
+ </testsuite>
+</testsuites>
