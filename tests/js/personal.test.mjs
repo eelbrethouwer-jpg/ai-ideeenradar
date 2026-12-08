@@ -226,6 +226,31 @@ test('later bekijken: reden en herbeoordelingsdatum blijven bewaard; ongeldige w
   assert.equal(oud.reason, ''); assert.equal(oud.reviewAt, '', 'oude export zonder de nieuwe velden blijft geldig');
 });
 
+test('verwijderen: het idee verhuist met reden naar Verwijderd en is terug te zetten; oude staat zonder deleted blijft geldig', async () => {
+  const { deleteIdea, restoreIdea } = await import('../../site/js/store.js');
+  const s = emptyState(); setStatus(s, items[0], 'onderzoek', NOW); s.backlog[items[0].id].notes = 'mijn notitie';
+  assert.equal(deleteIdea(s, 'github:bestaat/niet', 'x', NOW), false);
+  assert.equal(deleteIdea(s, items[0].id, '  niet haalbaar  ', NOW), true);
+  assert.equal(s.backlog[items[0].id], undefined); const d = s.deleted[items[0].id];
+  assert.equal(d.deleteReason, 'niet haalbaar'); assert.equal(d.deletedAt, NOW); assert.equal(d.notes, 'mijn notitie');
+  const n = normalize(JSON.parse(JSON.stringify(s))); assert.equal(n.deleted[items[0].id].deleteReason, 'niet haalbaar', 'blijft bewaard na opslaan/herladen');
+  assert.equal(restoreIdea(s, items[0].id, NOW), true);
+  const b = s.backlog[items[0].id]; assert.equal(b.notes, 'mijn notitie'); assert.equal(b.status, 'onderzoek'); assert.equal(s.deleted[items[0].id], undefined);
+  assert.equal(b.history.at(-1).note, 'teruggezet uit Verwijderd'); assert.equal('deletedAt' in b, false);
+  assert.equal(restoreIdea(s, items[0].id, NOW), false, 'niets meer om terug te zetten');
+  assert.deepEqual(normalize({ version: 1 }).deleted, {});
+});
+
+test('verwijderen: begrensd op 200 (oudste vervalt), ongeldige sleutels worden genegeerd, terugzetten botst niet met een bestaand idee', async () => {
+  const { deleteIdea, restoreIdea } = await import('../../site/js/store.js');
+  const s = emptyState();
+  for (let i = 0; i < 201; i++) { const id = 'own:k' + i; s.backlog[id] = { ...emptyBacklog(), snapshot: { title: 't' + i, url: '', summary: '', kind: 'eigen' } }; deleteIdea(s, id, '', `2026-12-08T10:${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}Z`); }
+  assert.equal(Object.keys(s.deleted).length, 200); assert.equal(s.deleted['own:k0'], undefined, 'oudste vervallen'); assert.ok(s.deleted['own:k200']);
+  assert.deepEqual(Object.keys(normalize({ deleted: { '__proto__': { snapshot: { title: 'x' } }, 'github:<x>': {} } }).deleted), []);
+  s.backlog['own:k5'] = { ...emptyBacklog(), snapshot: { title: 'nieuw', url: '', summary: '', kind: 'eigen' } };
+  assert.equal(restoreIdea(s, 'own:k5', NOW), false, 'een bestaand idee wordt niet overschreven');
+});
+function emptyBacklog() { return { status: 'bewaard', favorite: false, priority: 0, rating: 0, notes: '', reason: '', reviewAt: '', tags: [], projects: [], history: [], compare: false }; }
 test('Top 5 met variatie: een item dat al dagen bovenaan stond zakt (6 punten per dag, max 30); een release niet; verleden telt, vandaag niet', async () => {
   const { topWithVariety, daysInTop } = await import('../../site/js/rank.js');
   const s = emptyState(); const ranked = rankItems(items, s); const first = ranked[0].item.id;

@@ -1,5 +1,5 @@
 import { h, link } from './dom.js';
-import { createStore, parseImport, setStatus, STATUSES, STATUS_LABELS, FEEDBACK, FEEDBACK_LABELS, safeHomeHubUrl, addOwnIdea } from './store.js';
+import { createStore, parseImport, setStatus, STATUSES, STATUS_LABELS, FEEDBACK, FEEDBACK_LABELS, safeHomeHubUrl, addOwnIdea, deleteIdea, restoreIdea } from './store.js';
 import { loadData } from './data.js';
 import { rankItems, personalScore, buildBriefing, learnedWeights, itemText, hasWord } from './rank.js';
 import { buildPrompt, PROMPT_KINDS, issueUrl, describeItem } from './prompts.js';
@@ -9,7 +9,7 @@ import { assess, ASSESS_NOTE } from './assess.js';
 
 const store = createStore();
 const ROUTES = [['vandaag', 'Vandaag'], ['ontdekken', 'Ontdekken'], ['ideeen', 'Mijn ideeën'], ['projecten', 'Projecten'], ['volgen', 'Volgen'], ['instellingen', 'Instellingen']];
-const ui = { query: '', category: 'alle', kind: 'alle', onlyNew: false, sort: 'relevantie', shown: 30, status: 'alle', compare: [], open: new Set(), releases: null, releaseBusy: false, notice: '' };
+const ui = { query: '', category: 'alle', kind: 'alle', onlyNew: false, sort: 'relevantie', shown: 30, status: 'alle', compare: [], open: new Set(), releases: null, releaseBusy: false, notice: '', confirmDelete: null };
 let data = { items: [], categories: [], projects: [], sources: [], generatedAt: null, stale: true, state: null, error: null };
 const $ = (id) => document.getElementById(id);
 const nowIso = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
@@ -89,7 +89,7 @@ function prompts(item) {
 function quickActions(item) {
   const st = store.get(); const bl = st.backlog[item.id]; const fb = st.feedback[item.id];
   const save = h('button', { class: 'chip' + (bl ? ' on' : ''), text: bl ? '✓ Bewaard' : '+ Bewaar', attrs: { type: 'button', 'aria-pressed': !!bl, 'aria-label': (bl ? 'Bewaard in Mijn ideeën: ' : 'Bewaar in Mijn ideeën: ') + item.title },
-    on: { click: () => { if (bl) { store.update((s) => { delete s.backlog[item.id]; }); announce('Verwijderd uit Mijn ideeën'); } else { store.update((s) => setStatus(s, item, 'bewaard', nowIso())); announce('Bewaard in Mijn ideeën'); } } } });
+    on: { click: () => { if (bl) { store.update((s) => { deleteIdea(s, item.id, 'Bewaren ongedaan gemaakt', nowIso()); }); announce('Verwijderd uit Mijn ideeën; terug te zetten onder Verwijderd'); } else { store.update((s) => setStatus(s, item, 'bewaard', nowIso())); announce('Bewaard in Mijn ideeën'); } } } });
   const fav = h('button', { class: 'chip' + (bl?.favorite ? ' on' : ''), text: bl?.favorite ? '★ Favoriet' : '☆ Favoriet', attrs: { type: 'button', 'aria-pressed': !!bl?.favorite, 'aria-label': 'Favoriet: ' + item.title },
     on: { click: () => store.update((s) => { setStatus(s, item, s.backlog[item.id]?.status ?? 'bewaard', nowIso()); s.backlog[item.id].favorite = !s.backlog[item.id].favorite; }) } });
   const no = h('button', { class: 'chip' + (fb?.value === 'niet_relevant' ? ' on' : ''), text: 'Niet relevant', attrs: { type: 'button', 'aria-pressed': fb?.value === 'niet_relevant', 'aria-label': 'Niet relevant: ' + item.title }, on: { click: () => giveFeedback(item, 'niet_relevant') } });
@@ -214,11 +214,32 @@ function ownIdeaForm() {
 
 function viewIdeeen() {
   const st = store.get();
-  const entries = Object.entries(st.backlog).filter(([, b]) => ui.status === 'alle' || b.status === ui.status || (ui.status === 'favoriet' && b.favorite));
+  const entries = ui.status === 'verwijderd' ? [] : Object.entries(st.backlog).filter(([, b]) => ui.status === 'alle' || b.status === ui.status || (ui.status === 'favoriet' && b.favorite));
+  const deletedEntries = Object.entries(st.deleted).sort((a, b) => String(b[1].deletedAt).localeCompare(String(a[1].deletedAt)));
   const counts = Object.fromEntries(STATUSES.map((s) => [s, Object.values(st.backlog).filter((b) => b.status === s).length]));
-  const filter = h('div', { class: 'chips', attrs: { role: 'group', 'aria-label': 'Status' } }, ...[['alle', `Alles (${Object.keys(st.backlog).length})`], ['favoriet', 'Favorieten'], ...STATUSES.map((s) => [s, `${STATUS_LABELS[s]} (${counts[s]})`])].map(([id, l]) => h('button', { class: 'chip' + (ui.status === id ? ' on' : ''), text: l, attrs: { type: 'button', 'aria-pressed': ui.status === id }, on: { click: () => { ui.status = id; render(); } } })));
+  const filter = h('div', { class: 'chips', attrs: { role: 'group', 'aria-label': 'Status' } }, ...[['alle', `Alles (${Object.keys(st.backlog).length})`], ['favoriet', 'Favorieten'], ...STATUSES.map((s) => [s, `${STATUS_LABELS[s]} (${counts[s]})`]), ['verwijderd', `Verwijderd (${deletedEntries.length})`]].map(([id, l]) => h('button', { class: 'chip' + (ui.status === id ? ' on' : ''), text: l, attrs: { type: 'button', 'aria-pressed': ui.status === id }, on: { click: () => { ui.status = id; ui.confirmDelete = null; render(); } } })));
   return h('div', {}, banner(), h('h1', { text: 'Mijn ideeën' }), h('p', { class: 'lead', text: 'Je persoonlijke innovatiebacklog. Alles blijft op dit apparaat; exporteer via Instellingen om het te bewaren of te verplaatsen.' }), ownIdeaForm(), filter,
-    entries.length === 0 ? h('p', { class: 'empty', text: 'Nog niets bewaard. Tik op een ontdekking op "+ Bewaar", kies onder "Beoordelen en uitwerken" een status, of leg hierboven een eigen idee vast.' }) : h('div', { class: 'list' }, ...entries.map(([id, b]) => ideaCard(id, b))));
+    ui.status === 'verwijderd' ? (deletedEntries.length === 0 ? h('p', { class: 'empty', text: 'Niets verwijderd.' }) : h('div', { class: 'list' }, ...deletedEntries.map(([id, d]) => deletedCard(id, d)))) : entries.length === 0 ? h('p', { class: 'empty', text: 'Nog niets bewaard. Tik op een ontdekking op "+ Bewaar", kies onder "Beoordelen en uitwerken" een status, of leg hierboven een eigen idee vast.' }) : h('div', { class: 'list' }, ...entries.map(([id, b]) => ideaCard(id, b))));
+}
+
+/** Bevestiging in de pagina (geen pop-up): een korte reden is optioneel; het idee blijft terug te zetten onder Verwijderd. */
+function deletePanel(id) {
+  const reason = h('input', { attrs: { id: 'verwijder-reden', type: 'text', maxlength: 200, placeholder: 'Reden (optioneel), bijvoorbeeld "niet haalbaar"', 'aria-label': 'Reden van verwijderen' } });
+  const yes = h('button', { class: 'btn danger', text: 'Ja, verwijderen', attrs: { type: 'button' }, on: { click: () => { ui.confirmDelete = null; store.update((s) => { deleteIdea(s, id, reason.value, nowIso()); }); announce('Idee verwijderd. Terug te zetten onder Verwijderd.'); } } });
+  const no = h('button', { class: 'btn', text: 'Annuleren', attrs: { type: 'button' }, on: { click: () => { ui.confirmDelete = null; render(); } } });
+  return h('div', { class: 'confirm', attrs: { role: 'alertdialog', 'aria-label': 'Weet je zeker dat je dit idee wilt verwijderen?' } },
+    h('p', { text: 'Weet je zeker dat je dit idee wilt verwijderen? Je kunt het terugzetten onder Verwijderd.' }), reason, h('div', { class: 'row' }, yes, no));
+}
+
+function deletedCard(id, d) {
+  const wipe = ui.confirmDelete === 'wis:' + id;
+  const restore = h('button', { class: 'btn', text: 'Terugzetten', attrs: { type: 'button' }, on: { click: () => { const probe = restoreIdea(structuredClone(store.get()), id, nowIso()); if (!probe) { announce('Terugzetten kan niet: dit idee staat al in je lijst of je lijst is vol.'); return; } store.update((s) => { restoreIdea(s, id, nowIso()); }); announce('Idee teruggezet in Mijn ideeën'); } } });
+  const wipeBtn = wipe
+    ? h('span', { class: 'row' }, h('button', { class: 'btn danger', text: 'Ja, definitief wissen', attrs: { type: 'button' }, on: { click: () => { ui.confirmDelete = null; store.update((s) => { delete s.deleted[id]; }); announce('Definitief gewist'); } } }), h('button', { class: 'btn', text: 'Annuleren', attrs: { type: 'button' }, on: { click: () => { ui.confirmDelete = null; render(); } } }))
+    : h('button', { class: 'btn danger', text: 'Definitief wissen', attrs: { type: 'button' }, on: { click: () => { ui.confirmDelete = 'wis:' + id; render(); } } });
+  return h('article', { class: 'card', data: { id } }, h('h3', {}, d.snapshot.url ? link(d.snapshot.title || id, d.snapshot.url) : h('span', { text: d.snapshot.title || id })), h('p', { class: 'summary', text: d.snapshot.summary }),
+    h('p', { class: 'meta', text: `Verwijderd op ${formatDate(d.deletedAt)} · Reden: ${d.deleteReason || 'geen reden opgegeven'}` }),
+    d.notes ? h('p', { class: 'hint', text: 'Notitie: ' + d.notes }) : null, h('div', { class: 'row' }, restore, wipeBtn));
 }
 
 function ideaCard(id, b) {
@@ -231,7 +252,7 @@ function ideaCard(id, b) {
   const reason = h('input', { attrs: { type: 'text', maxlength: 200, value: b.reason ?? '', placeholder: 'Waarom is dit interessant? (korte reden, optioneel)', 'aria-label': 'Reden om te bewaren' }, on: { change: (e) => store.update((s) => { s.backlog[id].reason = e.target.value; }) } });
   const reviewAt = h('input', { attrs: { type: 'date', value: b.reviewAt ?? '', 'aria-label': 'Opnieuw bekijken op' }, on: { change: (e) => store.update((s) => { s.backlog[id].reviewAt = e.target.value; if (e.target.value && s.backlog[id].status !== 'later') { s.backlog[id].history.push({ at: nowIso(), status: 'later', rating: s.backlog[id].rating, note: '' }); s.backlog[id].status = 'later'; } }) } });
   const due = b.reviewAt && b.reviewAt <= nowIso().slice(0, 10) && b.status === 'later';
-  const remove = h('button', { class: 'btn danger', text: 'Verwijderen', attrs: { type: 'button' }, on: { click: () => store.update((s) => { delete s.backlog[id]; }) } });
+  const remove = ui.confirmDelete === id ? deletePanel(id) : h('button', { class: 'btn danger', text: 'Verwijderen', attrs: { type: 'button' }, on: { click: () => { ui.confirmDelete = id; render(); const r = document.getElementById('verwijder-reden'); if (r) r.focus(); } } });
   return h('article', { class: 'card', data: { id } }, h('h3', {}, b.snapshot.url ? link(b.snapshot.title || id, b.snapshot.url) : h('span', { text: b.snapshot.title || id })), h('p', { class: 'summary', text: b.snapshot.summary }),
     h('div', { class: 'row' }, status, pr, rating), reason, h('div', { class: 'row' }, h('label', {}, 'Opnieuw bekijken op ', reviewAt), due ? h('strong', { class: 'hint', text: 'Tijd om te herbeoordelen' }) : null), tags, notes,
     b.history.length ? h('details', {}, h('summary', { text: `Historie (${b.history.length})` }), h('ul', { class: 'plain' }, ...b.history.slice().reverse().map((x) => h('li', { text: `${formatDateTime(x.at)}: ${x.status ? STATUS_LABELS[x.status] : x.note || 'wijziging'}${x.rating ? ` · ${'★'.repeat(x.rating)}` : ''}` })))) : null,

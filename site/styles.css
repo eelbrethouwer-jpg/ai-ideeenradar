@@ -55,3 +55,4 @@ label.btn:focus-within{outline:3px solid var(--accent);outline-offset:2px}
 .quick{margin:.2rem 0 0}
 .quick .chip{min-height:44px}
 details.actions input,details.actions textarea,details.actions select{width:100%;margin:.3rem 0;box-sizing:border-box}
+.confirm{margin-top:.6rem;padding:.7rem .8rem;border-radius:10px;border:1px solid var(--warn);background:var(--warn-bg);display:grid;gap:.5rem}.confirm p{margin:0}
