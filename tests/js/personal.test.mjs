@@ -188,7 +188,7 @@ test('opslag: een lange (≤ 500 tekens) bron-URL blijft bewaard in de momentopn
 });
 
 // ---- eigen ideeën vastleggen ----
-import { addOwnIdea, titleKey } from '../../site/js/store.js';
+import { addOwnIdea, titleKey, STATUS_LABELS } from '../../site/js/store.js';
 const OWN_NOW = '2026-12-03T10:00:00Z';
 test('eigen idee: wordt vastgelegd met status bewaard, soort eigen, historie en optioneel project', () => {
   const s = emptyState(); const r = addOwnIdea(s, { title: '  Slimme  BBQ-timer ', summary: 'Meldt wanneer het vlees rust.', url: 'https://example.com/x', project: 'BBQ Planner' }, OWN_NOW, () => 0.5);
@@ -214,4 +214,14 @@ test('eigen idee overleeft normalisatie en export/import (own:-sleutel blijft ge
 test('eigen idee: limiet van 2000 ideeën', () => {
   const s = emptyState(); for (let i = 0; i < 2000; i++) s.backlog['own:k' + i] = { status: 'bewaard', favorite: false, priority: 0, rating: 0, notes: '', tags: [], projects: [], history: [], snapshot: { title: 't' + i, url: '', summary: '', kind: 'eigen' }, compare: false };
   assert.equal(addOwnIdea(s, { title: 'nieuw' }, OWN_NOW).ok, false);
+});
+
+test('later bekijken: reden en herbeoordelingsdatum blijven bewaard; ongeldige waarden worden genegeerd', () => {
+  const ok = normalize({ backlog: { 'own:a': { status: 'later', reason: 'Past bij de BBQ Planner', reviewAt: '2027-01-15', snapshot: { title: 't' } } } }).backlog['own:a'];
+  assert.equal(ok.status, 'later'); assert.equal(ok.reason, 'Past bij de BBQ Planner'); assert.equal(ok.reviewAt, '2027-01-15');
+  const bad = normalize({ backlog: { 'own:b': { status: 'later', reason: 'x'.repeat(500), reviewAt: '<script>', snapshot: { title: 't' } } } }).backlog['own:b'];
+  assert.equal(bad.reviewAt, ''); assert.equal(bad.reason.length, 200);
+  assert.equal(STATUS_LABELS.later, 'Later bekijken');
+  const oud = normalize({ backlog: { 'own:c': { status: 'bewaard', snapshot: { title: 't' } } } }).backlog['own:c'];
+  assert.equal(oud.reason, ''); assert.equal(oud.reviewAt, '', 'oude export zonder de nieuwe velden blijft geldig');
 });

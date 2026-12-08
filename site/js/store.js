@@ -2,8 +2,8 @@
 // Alles wat wordt gelezen of geïmporteerd wordt gevalideerd; kapotte of vreemde gegevens worden genegeerd, nooit uitgevoerd.
 
 export const KEY = 'ideeenradar.personal.v1';
-export const STATUSES = ['nieuw', 'interessant', 'bewaard', 'onderzoek', 'voorstel', 'ontwikkeling', 'gerealiseerd', 'afgewezen'];
-export const STATUS_LABELS = { nieuw: 'Nieuw ontdekt', interessant: 'Interessant', bewaard: 'Bewaard', onderzoek: 'In onderzoek', voorstel: 'Projectvoorstel', ontwikkeling: 'In ontwikkeling', gerealiseerd: 'Gerealiseerd', afgewezen: 'Afgewezen' };
+export const STATUSES = ['nieuw', 'interessant', 'bewaard', 'later', 'onderzoek', 'voorstel', 'ontwikkeling', 'gerealiseerd', 'afgewezen'];
+export const STATUS_LABELS = { nieuw: 'Nieuw ontdekt', interessant: 'Interessant', bewaard: 'Bewaard', later: 'Later bekijken', onderzoek: 'In onderzoek', voorstel: 'Projectvoorstel', ontwikkeling: 'In ontwikkeling', gerealiseerd: 'Gerealiseerd', afgewezen: 'Afgewezen' };
 export const FEEDBACK = ['meer', 'minder', 'niet_relevant', 'al_bekend', 'voor_project'];
 export const FEEDBACK_LABELS = { meer: 'Meer hiervan', minder: 'Minder hiervan', niet_relevant: 'Niet relevant', al_bekend: 'Al bekend', voor_project: 'Interessant voor een project' };
 const MAX_NOTE = 4000;
@@ -67,6 +67,8 @@ export function normalize(raw) {
         priority: Math.round(num(b.priority, 0, 3, 0)),
         rating: Math.round(num(b.rating, 0, 5, 0)),
         notes: text(b.notes, MAX_NOTE),
+        reason: text(b.reason, 200),
+        reviewAt: /^\d{4}-\d{2}-\d{2}$/.test(b.reviewAt || '') ? b.reviewAt : '',
         tags: (Array.isArray(b.tags) ? b.tags : []).map((t) => text(t, 30).toLowerCase().trim()).filter(Boolean).slice(0, 12),
         projects: (Array.isArray(b.projects) ? b.projects : []).map((t) => text(t, 40)).filter(Boolean).slice(0, 8),
         history: (Array.isArray(b.history) ? b.history : []).filter(isObj).slice(-50).map((h) => ({ at: text(h.at, 30), status: STATUSES.includes(h.status) ? h.status : null, rating: Math.round(num(h.rating, 0, 5, 0)), note: text(h.note, 200) })),
@@ -132,12 +134,12 @@ export function addOwnIdea(state, { title, summary = '', url = '', project = '' 
   const key = titleKey(t);
   if (Object.values(state.backlog).some((b) => titleKey(b.snapshot?.title) === key)) return { ok: false, reason: 'Dit idee staat al in je lijst (zelfde titel).' };
   const id = 'own:' + Date.parse(now).toString(36) + '-' + Math.floor(rand() * 36 ** 6).toString(36).padStart(6, '0');
-  state.backlog[id] = { status: 'bewaard', favorite: false, priority: 0, rating: 0, notes: '', tags: [], projects: project ? [text(project, 40)] : [], history: [{ at: now, status: 'bewaard', rating: 0, note: 'eigen idee vastgelegd' }], snapshot: { title: t, url: u, summary: text(summary, 320).trim(), kind: 'eigen' }, compare: false };
+  state.backlog[id] = { status: 'bewaard', favorite: false, priority: 0, rating: 0, notes: '', reason: '', reviewAt: '', tags: [], projects: project ? [text(project, 40)] : [], history: [{ at: now, status: 'bewaard', rating: 0, note: 'eigen idee vastgelegd' }], snapshot: { title: t, url: u, summary: text(summary, 320).trim(), kind: 'eigen' }, compare: false };
   return { ok: true, id };
 }
 
 export function setStatus(state, item, status, now) {
-  const b = state.backlog[item.id] ?? { status: 'nieuw', favorite: false, priority: 0, rating: 0, notes: '', tags: [], projects: [], history: [], snapshot: {}, compare: false };
+  const b = state.backlog[item.id] ?? { status: 'nieuw', favorite: false, priority: 0, rating: 0, notes: '', reason: '', reviewAt: '', tags: [], projects: [], history: [], snapshot: {}, compare: false };
   if (b.status !== status) b.history = [...(b.history ?? []), { at: now, status, rating: b.rating, note: '' }];
   b.status = status;
   b.snapshot = { title: item.title, url: item.url, summary: item.summary, kind: item.kind };
