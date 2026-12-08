@@ -78,6 +78,25 @@ export function rankItems(items, personal, { includeHidden = false } = {}) {
     .sort((a, b) => b.total - a.total || (b.item.discovered_at > a.item.discovered_at ? 1 : -1));
 }
 
+const TOP_DECAY_PER_DAY = 6;
+const TOP_DECAY_MAX = 30;
+
+/** Aantal eerdere dagen (vóór vandaag) waarop dit item al in de Top 5 stond. */
+export const daysInTop = (personal, id, today) => (personal.topSeen?.[id] ?? []).filter((d) => d < today).length;
+
+/**
+ * Top 5 met variatie: wat al dagen bovenaan stond, verliest 6 punten per dag (max 30), zodat er ruimte komt voor iets anders.
+ * Een nieuwe versie (release) krijgt geen aftrek: dat is echt nieuws. Alleen de Top 5 verandert; Ontdekken en de scores blijven gelijk.
+ */
+export function topWithVariety(ranked, personal, today) {
+  return ranked.map((r) => {
+    const n = r.item.kind === 'release' ? 0 : daysInTop(personal, r.item.id, today);
+    if (!n) return r;
+    const pts = -Math.min(TOP_DECAY_MAX, TOP_DECAY_PER_DAY * n);
+    return { ...r, total: Math.max(0, Math.round((r.total + pts) * 10) / 10), parts: [...r.parts, { key: 'variatie', points: pts, why: `al ${n} ${n === 1 ? 'dag' : 'dagen'} eerder in je Top 5 gezien` }] };
+  }).sort((a, b) => b.total - a.total || (b.item.discovered_at > a.item.discovered_at ? 1 : -1));
+}
+
 /** Dagelijkse briefing: compact, met vaste maxima (geen eindeloze feed). */
 export function buildBriefing(items, personal, now) {
   const ranked = rankItems(items, personal);
@@ -91,7 +110,7 @@ export function buildBriefing(items, personal, now) {
   };
   // Top 5: maximaal 2 per categorie, zodat één onderwerp de dag niet overneemt.
   const perCat = {}; const top = [];
-  for (const r of ranked) {
+  for (const r of topWithVariety(ranked, personal, now.slice(0, 10))) {
     const c = r.item.categories?.[0] ?? '_';
     if ((perCat[c] ?? 0) >= 2) continue;
     perCat[c] = (perCat[c] ?? 0) + 1; top.push(r); if (top.length === 5) break;

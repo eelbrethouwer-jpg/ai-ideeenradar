@@ -20,6 +20,7 @@ export const emptyState = () => ({
   backlog: {},
   deleted: {},
   follows: [],
+  topSeen: {},
   settings: { theme: 'auto', homehubUrl: '', lastVisit: null, previousVisit: null },
 });
 
@@ -89,6 +90,14 @@ export function normalize(raw) {
     for (const [id, b] of Object.entries(raw.deleted).slice(0, MAX_DELETED)) {
       if (!ID.test(id) || !isObj(b)) continue;
       s.deleted[id] = { ...cleanIdea(b), deletedAt: text(b.deletedAt, 30), deleteReason: text(b.deleteReason, 200) };
+    }
+  }
+  // Dagen waarop een vondst in de Top 5 stond (voor een afnemende bonus); begrensd zodat de opslag klein blijft.
+  if (isObj(raw.topSeen)) {
+    for (const [id, days] of Object.entries(raw.topSeen).slice(0, 200)) {
+      if (!ID.test(id) || !Array.isArray(days)) continue;
+      const ok = [...new Set(days.filter((d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort().slice(-14);
+      if (ok.length) s.topSeen[id] = ok;
     }
   }
   if (Array.isArray(raw.follows)) s.follows = [...new Set(raw.follows.filter((r) => typeof r === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,59}\/(?!\.\.?$)[A-Za-z0-9_.-]{1,100}$/.test(r)).map((r) => r.toLowerCase()))].slice(0, 30);
