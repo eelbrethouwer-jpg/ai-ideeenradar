@@ -8,6 +8,7 @@ export const FEEDBACK = ['meer', 'minder', 'niet_relevant', 'al_bekend', 'voor_p
 export const FEEDBACK_LABELS = { meer: 'Meer hiervan', minder: 'Minder hiervan', niet_relevant: 'Niet relevant', al_bekend: 'Al bekend', voor_project: 'Interessant voor een project' };
 const MAX_NOTE = 4000;
 const MAX_ITEMS = 2000;
+const MAX_DELETED = 200;
 // Sleutels uit de pijplijn: `github:eigenaar/repo` of `url:host/pad?id=1` (met query en %-codering). Het voorvoegsel sluit sleutels als `__proto__` uit.
 const ID = /^(?:github|url|own):[^\s<>"'`\\]{1,600}$/;
 const CATEGORY_ID = /^[a-z0-9_-]{1,40}$/;
@@ -17,6 +18,7 @@ export const emptyState = () => ({
   profile: { categories: {}, custom: [], blocked: [] },
   feedback: {},
   backlog: {},
+  deleted: {},
   follows: [],
   settings: { theme: 'auto', homehubUrl: '', lastVisit: null, previousVisit: null },
 });
@@ -32,6 +34,25 @@ export function safeHomeHubUrl(value) {
     if ((u.protocol !== 'https:' && u.protocol !== 'http:') || u.username || u.password) return '';
     return u.href.slice(0, 300);
   } catch { return ''; }
+}
+
+/** Zet één backlog-item om in een geldig item (onbekende velden vervallen). */
+function cleanIdea(b) {
+  const snap = isObj(b.snapshot) ? b.snapshot : {};
+  return {
+    status: STATUSES.includes(b.status) ? b.status : 'nieuw',
+    favorite: b.favorite === true,
+    priority: Math.round(num(b.priority, 0, 3, 0)),
+    rating: Math.round(num(b.rating, 0, 5, 0)),
+    notes: text(b.notes, MAX_NOTE),
+    reason: text(b.reason, 200),
+    reviewAt: /^\d{4}-\d{2}-\d{2}$/.test(b.reviewAt || '') ? b.reviewAt : '',
+    tags: (Array.isArray(b.tags) ? b.tags : []).map((t) => text(t, 30).toLowerCase().trim()).filter(Boolean).slice(0, 12),
+    projects: (Array.isArray(b.projects) ? b.projects : []).map((t) => text(t, 40)).filter(Boolean).slice(0, 8),
+    history: (Array.isArray(b.history) ? b.history : []).filter(isObj).slice(-50).map((h) => ({ at: text(h.at, 30), status: STATUSES.includes(h.status) ? h.status : null, rating: Math.round(num(h.rating, 0, 5, 0)), note: text(h.note, 200) })),
+    snapshot: { title: text(snap.title, 140), url: /^https:\/\/[^\s<>"']{1,492}$/.test(snap.url || '') ? snap.url : '', summary: text(snap.summary, 320), kind: text(snap.kind, 20) },
+    compare: b.compare === true,
+  };
 }
 
 /** Zet willekeurige invoer om in een geldige staat (onbekende velden vervallen). Nooit een uitzondering. */
@@ -60,21 +81,14 @@ export function normalize(raw) {
   if (isObj(raw.backlog)) {
     for (const [id, b] of Object.entries(raw.backlog).slice(0, MAX_ITEMS)) {
       if (!ID.test(id) || !isObj(b)) continue;
-      const snap = isObj(b.snapshot) ? b.snapshot : {};
-      s.backlog[id] = {
-        status: STATUSES.includes(b.status) ? b.status : 'nieuw',
-        favorite: b.favorite === true,
-        priority: Math.round(num(b.priority, 0, 3, 0)),
-        rating: Math.round(num(b.rating, 0, 5, 0)),
-        notes: text(b.notes, MAX_NOTE),
-        reason: text(b.reason, 200),
-        reviewAt: /^\d{4}-\d{2}-\d{2}$/.test(b.reviewAt || '') ? b.reviewAt : '',
-        tags: (Array.isArray(b.tags) ? b.tags : []).map((t) => text(t, 30).toLowerCase().trim()).filter(Boolean).slice(0, 12),
-        projects: (Array.isArray(b.projects) ? b.projects : []).map((t) => text(t, 40)).filter(Boolean).slice(0, 8),
-        history: (Array.isArray(b.history) ? b.history : []).filter(isObj).slice(-50).map((h) => ({ at: text(h.at, 30), status: STATUSES.includes(h.status) ? h.status : null, rating: Math.round(num(h.rating, 0, 5, 0)), note: text(h.note, 200) })),
-        snapshot: { title: text(snap.title, 140), url: /^https:\/\/[^\s<>"']{1,492}$/.test(snap.url || '') ? snap.url : '', summary: text(snap.summary, 320), kind: text(snap.kind, 20) },
-        compare: b.compare === true,
-      };
+      s.backlog[id] = cleanIdea(b);
+    }
+  }
+  // Verwijderde ideeën (met reden), zodat een vergissing te herstellen is; begrensd op 200.
+  if (isObj(raw.deleted)) {
+    for (const [id, b] of Object.entries(raw.deleted).slice(0, MAX_DELETED)) {
+      if (!ID.test(id) || !isObj(b)) continue;
+      s.deleted[id] = { ...cleanIdea(b), deletedAt: text(b.deletedAt, 30), deleteReason: text(b.deleteReason, 200) };
     }
   }
   if (Array.isArray(raw.follows)) s.follows = [...new Set(raw.follows.filter((r) => typeof r === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,59}\/(?!\.\.?$)[A-Za-z0-9_.-]{1,100}$/.test(r)).map((r) => r.toLowerCase()))].slice(0, 30);
@@ -144,4 +158,26 @@ export function setStatus(state, item, status, now) {
   b.status = status;
   b.snapshot = { title: item.title, url: item.url, summary: item.summary, kind: item.kind };
   state.backlog[item.id] = b;
+}
+
+/**
+ * Verwijdert een idee uit Mijn ideeën en bewaart het (met reden) onder Verwijderd, zodat het terug te zetten is.
+ * Bij meer dan 200 verwijderde ideeën vervalt het oudste. Geeft false als het idee niet bestaat.
+ */
+export function deleteIdea(state, id, reason, now) {
+  const b = state.backlog[id]; if (!b) return false;
+  state.deleted[id] = { ...b, deletedAt: now, deleteReason: text(reason, 200).trim() };
+  delete state.backlog[id];
+  const ids = Object.keys(state.deleted);
+  if (ids.length > MAX_DELETED) for (const old of ids.sort((x, y) => String(state.deleted[x].deletedAt).localeCompare(String(state.deleted[y].deletedAt))).slice(0, ids.length - MAX_DELETED)) delete state.deleted[old];
+  return true;
+}
+
+/** Zet een verwijderd idee terug in Mijn ideeën (met zijn notities en historie). Geeft false als dat niet kan (bestaat niet, of de backlog is vol). */
+export function restoreIdea(state, id, now) {
+  const d = state.deleted[id]; if (!d || state.backlog[id] || Object.keys(state.backlog).length >= MAX_ITEMS) return false;
+  const { deletedAt, deleteReason, ...b } = d;
+  b.history = [...(b.history ?? []), { at: now, status: null, rating: b.rating, note: 'teruggezet uit Verwijderd' }].slice(-50);
+  state.backlog[id] = b; delete state.deleted[id];
+  return true;
 }

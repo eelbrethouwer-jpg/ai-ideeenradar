@@ -321,6 +321,43 @@ await run('Ideeën vastleggen vanaf elke plek: Bewaar op een compacte kaart (Van
   await context.close();
 });
 
+await run('Verwijderen vraagt bevestiging; verwijderd idee staat met reden onder Verwijderd en is terug te zetten of definitief te wissen', async () => {
+  const { page, context, problems } = await open({ width: 390, height: 800 });
+  await go(page, 'ideeen');
+  await page.locator('summary', { hasText: 'Eigen idee vastleggen' }).click();
+  await page.fill('#eigen-titel', 'Idee om te verwijderen');
+  await page.click('button:has-text("Idee vastleggen")');
+  await page.waitForSelector('#view .card h3:has-text("Idee om te verwijderen")');
+  const card = () => page.locator('#view .card', { hasText: 'Idee om te verwijderen' });
+  await card().getByRole('button', { name: 'Verwijderen', exact: true }).click();
+  assert.ok(await page.locator('.confirm').isVisible(), 'bevestiging in de pagina');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'verwijder-reden', 'focus op het redenveld');
+  await page.getByRole('button', { name: 'Annuleren' }).click();
+  assert.equal(await card().count(), 1, 'annuleren laat het idee staan');
+  await card().getByRole('button', { name: 'Verwijderen', exact: true }).click();
+  await page.fill('#verwijder-reden', 'niet haalbaar');
+  await page.getByRole('button', { name: 'Ja, verwijderen' }).click();
+  assert.equal(await card().count(), 0, 'weg uit Mijn ideeën');
+  await page.getByRole('button', { name: /Verwijderd \(1\)/ }).click();
+  assert.match(await card().innerText(), /Reden: niet haalbaar/);
+  await page.reload(); await page.waitForSelector('#view'); await go(page, 'ideeen');
+  await page.getByRole('button', { name: /Verwijderd \(1\)/ }).click();
+  assert.equal(await card().count(), 1, 'blijft na herladen');
+  await card().getByRole('button', { name: 'Terugzetten' }).click();
+  await page.getByRole('button', { name: /Alles \(1\)/ }).click();
+  assert.equal(await card().count(), 1, 'teruggezet');
+  await card().getByRole('button', { name: 'Verwijderen', exact: true }).click();
+  await page.getByRole('button', { name: 'Ja, verwijderen' }).click();
+  await page.getByRole('button', { name: /Verwijderd \(1\)/ }).click();
+  await card().getByRole('button', { name: 'Definitief wissen' }).click();
+  assert.equal(await card().count(), 1, 'definitief wissen vraagt eerst bevestiging');
+  await page.getByRole('button', { name: 'Ja, definitief wissen' }).click();
+  assert.equal(await card().count(), 0, 'definitief gewist');
+  assert.ok(await noHScroll(page), 'geen horizontaal scrollen');
+  assert.deepEqual(await page.evaluate(() => window.__csp), []); assert.deepEqual(problems, []);
+  await context.close();
+});
+
 await browser.close(); server.close();
 console.log(`\n${passed} geslaagd, ${failed} mislukt`);
 process.exit(failed ? 1 : 0);
