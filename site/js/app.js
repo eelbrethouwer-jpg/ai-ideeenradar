@@ -131,6 +131,10 @@ function banner() {
 
 function viewVandaag() {
   const st = store.get(); const b = buildBriefing(data.items, st, nowIso());
+  // Onthoud dat deze vondsten vandaag in de Top 5 stonden (eenmalig per dag; daarna verandert er niets en dus ook geen nieuwe weergave).
+  const today = nowIso().slice(0, 10);
+  const unseen = b.top.map((r) => r.item.id).filter((id) => !(st.topSeen[id] ?? []).includes(today));
+  if (unseen.length) setTimeout(() => store.update((s) => { for (const id of unseen) (s.topSeen[id] ??= []).push(today); }), 0);
   const greeting = new Intl.DateTimeFormat('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Amsterdam' }).format(new Date());
   const cards = (list) => list.map((r) => card(r));
   const parts = [

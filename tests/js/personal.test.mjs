@@ -225,3 +225,23 @@ test('later bekijken: reden en herbeoordelingsdatum blijven bewaard; ongeldige w
   const oud = normalize({ backlog: { 'own:c': { status: 'bewaard', snapshot: { title: 't' } } } }).backlog['own:c'];
   assert.equal(oud.reason, ''); assert.equal(oud.reviewAt, '', 'oude export zonder de nieuwe velden blijft geldig');
 });
+
+test('Top 5 met variatie: een item dat al dagen bovenaan stond zakt (6 punten per dag, max 30); een release niet; verleden telt, vandaag niet', async () => {
+  const { topWithVariety, daysInTop } = await import('../../site/js/rank.js');
+  const s = emptyState(); const ranked = rankItems(items, s); const first = ranked[0].item.id;
+  assert.equal(topWithVariety(ranked, s, '2026-12-08')[0].item.id, first, 'zonder geschiedenis verandert er niets');
+  s.topSeen[first] = ['2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08'];
+  assert.equal(daysInTop(s, first, '2026-12-08'), 3, 'vandaag telt niet mee (anders verandert de volgorde tijdens het weergeven)');
+  const after = topWithVariety(ranked, s, '2026-12-08'); const row = after.find((r) => r.item.id === first);
+  assert.equal(row.total, Math.max(0, Math.round((ranked[0].total - 18) * 10) / 10));
+  assert.ok(row.parts.some((p) => p.key === 'variatie' && /3 dagen/.test(p.why)), 'uitleg zichtbaar');
+  s.topSeen[first] = Array.from({ length: 14 }, (_, i) => `2026-11-${String(i + 1).padStart(2, '0')}`);
+  assert.equal(topWithVariety(ranked, s, '2026-12-08').find((r) => r.item.id === first).parts.find((p) => p.key === 'variatie').points, -30, 'maximaal 30');
+  const rel = ranked.find((r) => r.item.kind === 'release'); if (rel) { s.topSeen[rel.item.id] = ['2026-12-01', '2026-12-02']; assert.equal(topWithVariety(ranked, s, '2026-12-08').find((r) => r.item.id === rel.item.id).total, rel.total, 'release: geen aftrek'); }
+});
+
+test('opslag: topSeen wordt gevalideerd en begrensd; oude exports zonder topSeen blijven geldig', () => {
+  const ok = normalize({ topSeen: { 'github:a/b': ['2026-12-01', '2026-12-01', 'nep', '2026-12-02'], '__proto__': ['2026-12-01'], 'github:x/y': 'geen lijst' } });
+  assert.deepEqual(ok.topSeen, { 'github:a/b': ['2026-12-01', '2026-12-02'] });
+  assert.deepEqual(normalize({ version: 1 }).topSeen, {});
+});
