@@ -186,3 +186,42 @@ test('opslag: een lange (≤ 500 tekens) bron-URL blijft bewaard in de momentopn
   assert.equal(st.get().backlog[item.id].snapshot.url, url);
   assert.equal(normalize({ backlog: { 'github:a/b': { status: 'bewaard', snapshot: { url: 'https://x.example/' + 'q'.repeat(600) } } } }).backlog['github:a/b'].snapshot.url, '', 'te lang blijft ongeldig');
 });
+
+// ---- eigen ideeën vastleggen ----
+import { addOwnIdea, titleKey, STATUS_LABELS } from '../../site/js/store.js';
+const OWN_NOW = '2026-12-03T10:00:00Z';
+test('eigen idee: wordt vastgelegd met status bewaard, soort eigen, historie en optioneel project', () => {
+  const s = emptyState(); const r = addOwnIdea(s, { title: '  Slimme  BBQ-timer ', summary: 'Meldt wanneer het vlees rust.', url: 'https://example.com/x', project: 'BBQ Planner' }, OWN_NOW, () => 0.5);
+  assert.equal(r.ok, true); assert.match(r.id, /^own:[0-9a-z]+-[0-9a-z]{6}$/);
+  const b = s.backlog[r.id]; assert.equal(b.status, 'bewaard'); assert.equal(b.snapshot.kind, 'eigen'); assert.equal(b.snapshot.title, 'Slimme  BBQ-timer');
+  assert.deepEqual(b.projects, ['BBQ Planner']); assert.equal(b.history.length, 1);
+});
+test('eigen idee: lege titel, niet-https-link en dubbele titel (ook van een ontdekking) worden geweigerd', () => {
+  const s = emptyState();
+  assert.equal(addOwnIdea(s, { title: '   ' }, OWN_NOW).ok, false);
+  for (const bad of ['http://x.nl', 'javascript:alert(1)', 'ftp://x', 'https://a b']) assert.equal(addOwnIdea(s, { title: 'T' + bad.length, url: bad }, OWN_NOW).ok, false, bad);
+  assert.equal(addOwnIdea(s, { title: 'Mijn Idee!' }, OWN_NOW).ok, true);
+  const dup = addOwnIdea(s, { title: 'mijn   idee' }, OWN_NOW); assert.equal(dup.ok, false); assert.match(dup.reason, /staat al/);
+  s.backlog['github:a/b'] = { status: 'bewaard', favorite: false, priority: 0, rating: 0, notes: '', tags: [], projects: [], history: [], snapshot: { title: 'a/b tool', url: '', summary: '', kind: 'project' }, compare: false };
+  assert.equal(addOwnIdea(s, { title: 'A/B Tool' }, OWN_NOW).ok, false, 'zelfde titel als een bewaarde ontdekking');
+  assert.equal(titleKey('Hé, Dit!'), titleKey('hé dit'));
+});
+test('eigen idee overleeft normalisatie en export/import (own:-sleutel blijft geldig); HTML/lange tekst wordt begrensd', () => {
+  const s = emptyState(); const r = addOwnIdea(s, { title: '<b>x</b>'.repeat(40), summary: 'y'.repeat(900) }, OWN_NOW, () => 0.1); assert.equal(r.ok, true);
+  const n = normalize(JSON.parse(JSON.stringify(s))); assert.ok(n.backlog[r.id], 'sleutel own: blijft bestaan'); assert.ok(n.backlog[r.id].snapshot.title.length <= 140); assert.ok(n.backlog[r.id].snapshot.summary.length <= 320);
+  assert.ok(!normalize({ ...s, backlog: { 'own:__proto__ x': s.backlog[r.id] } }).backlog['own:__proto__ x'], 'spaties in de sleutel worden geweigerd');
+});
+test('eigen idee: limiet van 2000 ideeën', () => {
+  const s = emptyState(); for (let i = 0; i < 2000; i++) s.backlog['own:k' + i] = { status: 'bewaard', favorite: false, priority: 0, rating: 0, notes: '', tags: [], projects: [], history: [], snapshot: { title: 't' + i, url: '', summary: '', kind: 'eigen' }, compare: false };
+  assert.equal(addOwnIdea(s, { title: 'nieuw' }, OWN_NOW).ok, false);
+});
+
+test('later bekijken: reden en herbeoordelingsdatum blijven bewaard; ongeldige waarden worden genegeerd', () => {
+  const ok = normalize({ backlog: { 'own:a': { status: 'later', reason: 'Past bij de BBQ Planner', reviewAt: '2027-01-15', snapshot: { title: 't' } } } }).backlog['own:a'];
+  assert.equal(ok.status, 'later'); assert.equal(ok.reason, 'Past bij de BBQ Planner'); assert.equal(ok.reviewAt, '2027-01-15');
+  const bad = normalize({ backlog: { 'own:b': { status: 'later', reason: 'x'.repeat(500), reviewAt: '<script>', snapshot: { title: 't' } } } }).backlog['own:b'];
+  assert.equal(bad.reviewAt, ''); assert.equal(bad.reason.length, 200);
+  assert.equal(STATUS_LABELS.later, 'Later bekijken');
+  const oud = normalize({ backlog: { 'own:c': { status: 'bewaard', snapshot: { title: 't' } } } }).backlog['own:c'];
+  assert.equal(oud.reason, ''); assert.equal(oud.reviewAt, '', 'oude export zonder de nieuwe velden blijft geldig');
+});

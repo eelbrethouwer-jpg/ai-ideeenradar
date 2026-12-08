@@ -1,10 +1,11 @@
 import { h, link } from './dom.js';
-import { createStore, parseImport, setStatus, STATUSES, STATUS_LABELS, FEEDBACK, FEEDBACK_LABELS, safeHomeHubUrl } from './store.js';
+import { createStore, parseImport, setStatus, STATUSES, STATUS_LABELS, FEEDBACK, FEEDBACK_LABELS, safeHomeHubUrl, addOwnIdea } from './store.js';
 import { loadData } from './data.js';
 import { rankItems, personalScore, buildBriefing, learnedWeights, itemText, hasWord } from './rank.js';
 import { buildPrompt, PROMPT_KINDS, issueUrl, describeItem } from './prompts.js';
 import { formatDate, formatDateTime, age, KIND_LABELS, num } from './format.js';
 import { checkReleases } from './releases.js';
+import { assess, ASSESS_NOTE } from './assess.js';
 
 const store = createStore();
 const ROUTES = [['vandaag', 'Vandaag'], ['ontdekken', 'Ontdekken'], ['ideeen', 'Mijn ideeën'], ['projecten', 'Projecten'], ['volgen', 'Volgen'], ['instellingen', 'Instellingen']];
@@ -41,6 +42,9 @@ function analysis(item) {
       h('div', {}, h('h4', { text: 'Geverifieerde feiten (uit de bron)' }), h('ul', { class: 'plain' }, ...d.facts.map((f) => h('li', { text: f.replace(/^- /, '') })))),
       h('div', {}, h('h4', { text: 'Schattingen van de radar' }), d.estimates.length ? h('ul', { class: 'plain' }, ...d.estimates.map((f) => h('li', { text: f.replace(/^- /, '') }))) : h('p', { class: 'hint', text: 'Geen schattingen mogelijk.' }),
         h('p', { class: 'hint', text: 'Schattingen zijn regelgebaseerd en niet gecontroleerd; er is geen AI gebruikt.' }))),
+    h('div', { class: 'assess' }, h('h4', { text: 'Praktische beoordeling (schatting)' }),
+      h('ul', { class: 'plain' }, ...assess(item).map((a) => h('li', { class: 'assess-' + a.level }, h('strong', { text: a.label + ': ' }), a.value, h('span', { class: 'hint', text: ' (' + a.basis.join('; ') + ')' })))),
+      h('p', { class: 'hint', text: ASSESS_NOTE })),
     item.relevant_for.length ? h('div', {}, h('h4', { text: 'Mogelijk relevant voor je projecten (schatting)' }), h('ul', { class: 'plain' }, ...item.relevant_for.map((r) => h('li', { text: `${projectLabel(r.id)}: ${r.evidence}` })))) : null,
     h('h4', { text: 'Bronnen' }), h('ul', { class: 'plain' }, ...item.sources.map((s) => h('li', {}, link(s.label, s.url), ` · opgehaald ${formatDate(s.fetched_at)}`))));
 }
@@ -81,6 +85,17 @@ function prompts(item) {
     h('div', { class: 'row' }, h('label', {}, 'Project ', sel), h('label', {}, 'Tekst ', kind)), out, h('div', { class: 'row' }, copyBtn, issueLink));
 }
 
+/** Snelle acties op compacte kaarten (Vandaag, Projecten): bewaren, favoriet en niet relevant, zonder eerst naar Ontdekken te hoeven. */
+function quickActions(item) {
+  const st = store.get(); const bl = st.backlog[item.id]; const fb = st.feedback[item.id];
+  const save = h('button', { class: 'chip' + (bl ? ' on' : ''), text: bl ? '✓ Bewaard' : '+ Bewaar', attrs: { type: 'button', 'aria-pressed': !!bl, 'aria-label': (bl ? 'Bewaard in Mijn ideeën: ' : 'Bewaar in Mijn ideeën: ') + item.title },
+    on: { click: () => { if (bl) { store.update((s) => { delete s.backlog[item.id]; }); announce('Verwijderd uit Mijn ideeën'); } else { store.update((s) => setStatus(s, item, 'bewaard', nowIso())); announce('Bewaard in Mijn ideeën'); } } } });
+  const fav = h('button', { class: 'chip' + (bl?.favorite ? ' on' : ''), text: bl?.favorite ? '★ Favoriet' : '☆ Favoriet', attrs: { type: 'button', 'aria-pressed': !!bl?.favorite, 'aria-label': 'Favoriet: ' + item.title },
+    on: { click: () => store.update((s) => { setStatus(s, item, s.backlog[item.id]?.status ?? 'bewaard', nowIso()); s.backlog[item.id].favorite = !s.backlog[item.id].favorite; }) } });
+  const no = h('button', { class: 'chip' + (fb?.value === 'niet_relevant' ? ' on' : ''), text: 'Niet relevant', attrs: { type: 'button', 'aria-pressed': fb?.value === 'niet_relevant', 'aria-label': 'Niet relevant: ' + item.title }, on: { click: () => giveFeedback(item, 'niet_relevant') } });
+  return h('div', { class: 'chips quick', attrs: { role: 'group', 'aria-label': 'Snelle acties' } }, save, fav, no);
+}
+
 function card(r, { compact = false } = {}) {
   const item = r.item; const bl = store.get().backlog[item.id];
   const dates = [`Gepubliceerd ${formatDate(item.published_at)}`, `laatste activiteit ${formatDate(item.updated_at)}`, `ontdekt ${formatDate(item.discovered_at)}`].join(' · ');
@@ -92,7 +107,7 @@ function card(r, { compact = false } = {}) {
     h('h3', {}, link(item.title, item.url)),
     h('p', { class: 'summary', text: item.summary }),
     h('p', { class: 'meta', text: dates }), scoreBar(r),
-    compact ? null : analysis(item), compact ? null : actions(item));
+    compact ? quickActions(item) : null, compact ? null : analysis(item), compact ? null : actions(item));
 }
 
 // ---------- weergaven ----------
@@ -175,13 +190,31 @@ function compareTable() {
     h('button', { class: 'btn', text: 'Vergelijking sluiten', attrs: { type: 'button' }, on: { click: () => { ui.compare = []; render(); } } }));
 }
 
+function ownIdeaForm() {
+  const title = h('input', { attrs: { id: 'eigen-titel', type: 'text', maxlength: 140, placeholder: 'Titel van je idee', 'aria-label': 'Titel van je idee', autocomplete: 'off' } });
+  const summary = h('textarea', { attrs: { id: 'eigen-omschrijving', rows: 3, maxlength: 320, placeholder: 'Waar gaat het over en wat levert het op? (optioneel)', 'aria-label': 'Omschrijving' } });
+  const url = h('input', { attrs: { id: 'eigen-link', type: 'url', placeholder: 'https:// bronlink (optioneel)', 'aria-label': 'Bronlink', autocomplete: 'off' } });
+  const project = h('select', { attrs: { id: 'eigen-project', 'aria-label': 'Hoort bij project' } }, h('option', { text: 'Geen project', attrs: { value: '' } }), ...data.projects.map((p) => h('option', { text: p.label, attrs: { value: p.label } })));
+  const msg = h('p', { class: 'hint', attrs: { id: 'eigen-melding', role: 'status' } });
+  const add = h('button', { class: 'btn', text: 'Idee vastleggen', attrs: { type: 'button' }, on: { click: () => {
+    const vals = { title: title.value, summary: summary.value, url: url.value, project: project.value };
+    // Eerst op een kopie proberen: een geweigerd idee wijzigt niets, herrendert niet en laat je invoer staan.
+    const probe = addOwnIdea(structuredClone(store.get()), vals, nowIso());
+    if (!probe.ok) { msg.textContent = probe.reason; announce(probe.reason); return; }
+    store.update((st) => { addOwnIdea(st, vals, nowIso()); });
+    announce('Idee vastgelegd in Mijn ideeën');
+  } } });
+  return h('details', { class: 'actions', attrs: { open: ui.open.has('eigen-idee') }, on: { toggle: (e) => { e.target.open ? ui.open.add('eigen-idee') : ui.open.delete('eigen-idee'); } } },
+    h('summary', { text: '+ Eigen idee vastleggen' }), h('p', { class: 'hint', text: 'Voor een idee dat niet uit de radar komt. Het blijft op dit apparaat; er wordt niets geïnstalleerd of uitgevoerd.' }), title, summary, url, project, add, msg);
+}
+
 function viewIdeeen() {
   const st = store.get();
   const entries = Object.entries(st.backlog).filter(([, b]) => ui.status === 'alle' || b.status === ui.status || (ui.status === 'favoriet' && b.favorite));
   const counts = Object.fromEntries(STATUSES.map((s) => [s, Object.values(st.backlog).filter((b) => b.status === s).length]));
   const filter = h('div', { class: 'chips', attrs: { role: 'group', 'aria-label': 'Status' } }, ...[['alle', `Alles (${Object.keys(st.backlog).length})`], ['favoriet', 'Favorieten'], ...STATUSES.map((s) => [s, `${STATUS_LABELS[s]} (${counts[s]})`])].map(([id, l]) => h('button', { class: 'chip' + (ui.status === id ? ' on' : ''), text: l, attrs: { type: 'button', 'aria-pressed': ui.status === id }, on: { click: () => { ui.status = id; render(); } } })));
-  return h('div', {}, banner(), h('h1', { text: 'Mijn ideeën' }), h('p', { class: 'lead', text: 'Je persoonlijke innovatiebacklog. Alles blijft op dit apparaat; exporteer via Instellingen om het te bewaren of te verplaatsen.' }), filter,
-    entries.length === 0 ? h('p', { class: 'empty', text: 'Nog niets bewaard. Kies bij een ontdekking onder "Beoordelen en uitwerken" een status.' }) : h('div', { class: 'list' }, ...entries.map(([id, b]) => ideaCard(id, b))));
+  return h('div', {}, banner(), h('h1', { text: 'Mijn ideeën' }), h('p', { class: 'lead', text: 'Je persoonlijke innovatiebacklog. Alles blijft op dit apparaat; exporteer via Instellingen om het te bewaren of te verplaatsen.' }), ownIdeaForm(), filter,
+    entries.length === 0 ? h('p', { class: 'empty', text: 'Nog niets bewaard. Tik op een ontdekking op "+ Bewaar", kies onder "Beoordelen en uitwerken" een status, of leg hierboven een eigen idee vast.' }) : h('div', { class: 'list' }, ...entries.map(([id, b]) => ideaCard(id, b))));
 }
 
 function ideaCard(id, b) {
@@ -191,9 +224,12 @@ function ideaCard(id, b) {
   const pr = h('select', { attrs: { 'aria-label': 'Prioriteit' }, on: { change: (e) => store.update((s) => { s.backlog[id].priority = Number(e.target.value); }) } }, ...['Geen', 'Laag', 'Normaal', 'Hoog'].map((l, i) => h('option', { text: `Prioriteit: ${l}`, attrs: { value: i, selected: b.priority === i } })));
   const rating = h('select', { attrs: { 'aria-label': 'Beoordeling' }, on: { change: (e) => store.update((s) => { const v = Number(e.target.value); if (s.backlog[id].rating !== v) s.backlog[id].history.push({ at: nowIso(), status: null, rating: v, note: 'beoordeling' }); s.backlog[id].rating = v; }) } }, ...[0, 1, 2, 3, 4, 5].map((n) => h('option', { text: n ? `Beoordeling: ${'★'.repeat(n)}` : 'Geen beoordeling', attrs: { value: n, selected: b.rating === n } })));
   const status = h('select', { attrs: { 'aria-label': 'Status' }, on: { change: (e) => store.update((s) => { const it = live ?? { id, ...s.backlog[id].snapshot }; setStatus(s, it, e.target.value, nowIso()); }) } }, ...STATUSES.map((s) => h('option', { text: STATUS_LABELS[s], attrs: { value: s, selected: b.status === s } })));
+  const reason = h('input', { attrs: { type: 'text', maxlength: 200, value: b.reason ?? '', placeholder: 'Waarom is dit interessant? (korte reden, optioneel)', 'aria-label': 'Reden om te bewaren' }, on: { change: (e) => store.update((s) => { s.backlog[id].reason = e.target.value; }) } });
+  const reviewAt = h('input', { attrs: { type: 'date', value: b.reviewAt ?? '', 'aria-label': 'Opnieuw bekijken op' }, on: { change: (e) => store.update((s) => { s.backlog[id].reviewAt = e.target.value; if (e.target.value && s.backlog[id].status !== 'later') { s.backlog[id].history.push({ at: nowIso(), status: 'later', rating: s.backlog[id].rating, note: '' }); s.backlog[id].status = 'later'; } }) } });
+  const due = b.reviewAt && b.reviewAt <= nowIso().slice(0, 10) && b.status === 'later';
   const remove = h('button', { class: 'btn danger', text: 'Verwijderen', attrs: { type: 'button' }, on: { click: () => store.update((s) => { delete s.backlog[id]; }) } });
-  return h('article', { class: 'card', data: { id } }, h('h3', {}, b.snapshot.url ? link(b.snapshot.title || id, b.snapshot.url) : h('span', { text: id })), h('p', { class: 'summary', text: b.snapshot.summary }),
-    h('div', { class: 'row' }, status, pr, rating), tags, notes,
+  return h('article', { class: 'card', data: { id } }, h('h3', {}, b.snapshot.url ? link(b.snapshot.title || id, b.snapshot.url) : h('span', { text: b.snapshot.title || id })), h('p', { class: 'summary', text: b.snapshot.summary }),
+    h('div', { class: 'row' }, status, pr, rating), reason, h('div', { class: 'row' }, h('label', {}, 'Opnieuw bekijken op ', reviewAt), due ? h('strong', { class: 'hint', text: 'Tijd om te herbeoordelen' }) : null), tags, notes,
     b.history.length ? h('details', {}, h('summary', { text: `Historie (${b.history.length})` }), h('ul', { class: 'plain' }, ...b.history.slice().reverse().map((x) => h('li', { text: `${formatDateTime(x.at)}: ${x.status ? STATUS_LABELS[x.status] : x.note || 'wijziging'}${x.rating ? ` · ${'★'.repeat(x.rating)}` : ''}` })))) : null,
     live ? prompts(live) : null, remove);
 }

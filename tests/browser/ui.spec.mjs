@@ -272,6 +272,55 @@ if (axe) {
   });
 }
 
+await run('Praktische beoordeling: installatie, kosten, hardware en privacy per ontdekking, als schatting zonder AI', async () => {
+  const { page, context, problems } = await open({ width: 390, height: 800 });
+  await go(page, 'ontdekken');
+  const first = page.locator('#view .card details.analysis').first();
+  await first.locator('summary').click();
+  const box = first.locator('.assess');
+  await box.waitFor();
+  const text = await box.innerText();
+  for (const label of ['Installatiecomplexiteit', 'Indicatieve kosten', 'Hardwarevereisten', 'Privacy en beveiliging']) assert.ok(text.includes(label), label);
+  assert.match(text, /zonder AI/); assert.match(text, /Installeer of voer niets uit/);
+  assert.ok(await noHScroll(page), 'geen horizontaal scrollen met de beoordeling open');
+  assert.deepEqual(await page.evaluate(() => window.__csp), []); assert.deepEqual(problems, []);
+  await context.close();
+});
+
+await run('Ideeën vastleggen vanaf elke plek: Bewaar op een compacte kaart (Vandaag), favoriet, niet relevant, en een eigen idee met dubbele-titelcontrole', async () => {
+  const { page, context, problems } = await open({ width: 390, height: 800 });
+  const compact = page.locator('#view article.card:has(.quick)');
+  assert.ok(await compact.count() >= 1, 'er zijn kaarten met snelle acties');
+  const card = page.locator('#view article.card:has(.quick)').last();
+  const title = (await card.locator('h3').first().innerText()).trim();
+  await card.locator('.quick button', { hasText: 'Bewaar' }).click();
+  // het bewaarde item verhuist naar de sectie 'Bewaarde ideeën' (de briefing toont wat je al hebt bewaard niet nog eens als nieuw)
+  await page.waitForSelector('section[aria-label="Bewaarde ideeën"] .card, #view h2:has-text("Bewaarde ideeën")');
+  assert.ok((await page.locator('#view').innerText()).includes(title), 'titel staat nog zichtbaar (in Bewaarde ideeën)');
+  await go(page, 'ideeen');
+  assert.ok((await page.locator('#view .card h3').allTextContents()).some((t) => t.includes(title)), 'bewaard item staat in Mijn ideeën');
+  // eigen idee
+  await page.locator('summary', { hasText: 'Eigen idee vastleggen' }).click();
+  await page.fill('#eigen-titel', 'Slimme BBQ-timer met melding');
+  await page.fill('#eigen-omschrijving', 'Meldt op mijn telefoon wanneer het vlees mag rusten.');
+  await page.fill('#eigen-link', 'http://onveilig.example');
+  await page.click('button:has-text("Idee vastleggen")');
+  assert.match(await page.locator('#eigen-melding').innerText(), /https:\/\//, 'niet-https link geweigerd');
+  await page.fill('#eigen-link', 'https://example.com/idee');
+  await page.click('button:has-text("Idee vastleggen")');
+  await page.waitForSelector('#view .card h3 a:has-text("Slimme BBQ-timer met melding")');
+  if (!(await page.locator('#eigen-titel').isVisible())) await page.locator('summary', { hasText: 'Eigen idee vastleggen' }).click();   // het formulier blijft open na een herrender
+  await page.fill('#eigen-titel', 'slimme  bbq-timer met MELDING');
+  await page.click('button:has-text("Idee vastleggen")');
+  assert.match(await page.locator('#eigen-melding').innerText(), /staat al/, 'dubbel idee gemeld');
+  await page.reload(); await page.waitForSelector('#view .card, #view .empty');
+  await go(page, 'ideeen');
+  assert.ok((await page.locator('#view .card h3').allTextContents()).some((t) => t.includes('Slimme BBQ-timer')), 'blijft na herladen');
+  assert.ok(await noHScroll(page), 'geen horizontaal scrollen');
+  assert.deepEqual(await page.evaluate(() => window.__csp), []); assert.deepEqual(problems, []);
+  await context.close();
+});
+
 await browser.close(); server.close();
 console.log(`\n${passed} geslaagd, ${failed} mislukt`);
 process.exit(failed ? 1 : 0);
