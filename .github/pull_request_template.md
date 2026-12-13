@@ -13,7 +13,7 @@
 - **HEAD-SHA:**
 - **Uitgangs-SHA main:**
 - **Gewijzigde bestanden:**
-- **Uitgevoerde controles (commando → resultaat):**
+- **Lokaal uitgevoerde controles op deze HEAD (commando → resultaat; CI telt niet als bewijs):**
   -
 - **NIET getest, en waarom:**
   -
@@ -21,4 +21,6 @@
   -
 - **Voorgestelde volgende stap:**
 
-> Niet uitgevoerd = "niet uitgevoerd", nooit "geslaagd". Merge, tag en release alleen na akkoord van de eigenaar.
+- **Kritiek (eigenaarsakkoord nodig)?** ja / nee, en waarom
+
+> Niet uitgevoerd = "niet uitgevoerd", nooit "geslaagd". Niet-kritiek mag na GO zelfstandig gemerged worden; kritiek alleen na akkoord van de eigenaar.

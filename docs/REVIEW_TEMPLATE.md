@@ -1,4 +1,4 @@
-# Reviewsjabloon (Codex / ChatGPT)
+# Reviewsjabloon (ChatGPT / Codex)
 
 Plaats de review als commentaar in de PR. Review alleen de **exacte HEAD-SHA**; een nieuwe push vraagt een nieuwe review.
 
@@ -19,14 +19,17 @@ Betekenis: **BLOCKER** niet mergen · **HOOG** vóór merge oplossen · **MIDDEL
 ## Controles (feit, met commando en SHA)
 - Lokaal op PR-HEAD:
 - Op mergecommit (indien van toepassing):
-- CI (link + SHA waarop die liep; "niet zichtbaar" als je het niet kon zien):
+- CI (informatief, geen testbewijs; link + SHA, of "niet zichtbaar"):
 
-## Eindoordeel: GO / GO MET OPMERKINGEN / NO-GO
+## Reviewstatus: REVIEW_READY / CHANGES_REQUESTED / GO / NO_GO / OWNER_APPROVAL_REQUIRED / RELEASED
+<!-- OWNER_APPROVAL_REQUIRED bij elke kritieke wijziging (zie de samenwerkingskern in AGENTS.md). -->
+
+## Eindoordeel per onderdeel
 - **Eigen tests:** GO / GO MET OPMERKINGEN / NO-GO — toelichting
-- **Geverifieerde CI:** GO / GO MET OPMERKINGEN / NO-GO / NIET GEVERIFIEERD
+- **CI (informatief):** groen / rood / NIET GEVERIFIEERD
 - **Open (fysieke) testen:** lijst van wat nog moet, inclusief gekoppelde testrapporten (zie `testrapporten/`) en of ze op dezelfde SHA zijn uitgevoerd
 
 ## Niet gecontroleerd
 <!-- Expliciet: wat kon je niet nagaan en waarom? -->
 
-> Dit oordeel is geen akkoord van de eigenaar. Merge, tag en release beslist de eigenaar.
+> Niet-kritiek: na GO mag de PR zelfstandig gemerged worden. Kritiek: alleen na akkoord van de eigenaar.

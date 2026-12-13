@@ -18,23 +18,28 @@ node tests/browser/ui.spec.mjs        # zie README voor de Playwright-installati
 ## 3. Statusbegrippen
 Onderscheid altijd: **Gebouwd** · **Automatisch getest** (lokaal of CI, met commit en commando) · **Praktisch getest** (op een echt apparaat) · **Gepubliceerd/uitgerold**.
 
-## 4. Samenwerkingskern (gedeeld over repo's)
-<!-- BEGIN GEDEELDE KERN: in alle repo's identiek houden. Repo-specifieke regels staan elders in dit bestand en in het blok hieronder. -->
+## 4. Samenwerkingskern — Agentprogramma 2027
+<!-- BEGIN GEDEELDE KERN (Agentprogramma 2027): in alle repo's identiek houden. Repo-specifieke regels staan in het blok direct hieronder. -->
+Opdracht van de eigenaar van 13 december 2026, eerst vastgelegd in `energiehuis_card` (`AGENTS.md` §9 en `docs/agents/PERMISSIONS.md`). Waar andere regels in deze repo afwijken, gaat deze kern voor, behalve als het repo-blok hieronder iets strenger maakt.
+
 **Rollen.** GitHub is het enige gedeelde loket; agents synchroniseren niet onderling, alles loopt via issues, PR's, PR-commentaar en bestanden in de repo.
-1. **Eigenaar** beslist over scope, merges, tags, releases en alles wat niet terug te draaien is. Een GO van een reviewer is geen akkoord van de eigenaar.
-2. **Bouwer (Claude Code):** één taak = één branch = één draft-PR; branches beginnen met `claude/`. Stopt na elke PR en wacht op "ga door".
-3. **Onafhankelijke reviewer (Codex of ChatGPT):** reviewt op de exacte HEAD-SHA van de PR, volgens [`docs/REVIEW_TEMPLATE.md`](docs/REVIEW_TEMPLATE.md), als commentaar in de PR.
-4. **Testlaag (optioneel: Playwright; ego lite alleen na akkoord, zie [`HomeHub/docs/EGO_LITE_ONDERZOEK.md`](https://github.com/eelbrethouwer-jpg/HomeHub/blob/main/docs/EGO_LITE_ONDERZOEK.md)):** voert tests uit op basis van een testtaak-issue en levert een rapport.
+1. **ChatGPT:** architect, regisseur en onafhankelijke reviewer. Schrijft taakkaarten en reviewt op de exacte HEAD-SHA, volgens [`docs/REVIEW_TEMPLATE.md`](docs/REVIEW_TEMPLATE.md), als commentaar in de PR.
+2. **Claude Code:** hoofdontwikkelaar. Eén taak = één branch = één PR.
+3. **Codex:** reserve en specialist (bijv. `@codex review`, gerichte fixes).
+4. **Eigenaar:** product owner en goedkeurder van kritieke wijzigingen.
+5. **Testlaag (optioneel):** Playwright; ego lite alleen na akkoord (zie [`HomeHub/docs/EGO_LITE_ONDERZOEK.md`](https://github.com/eelbrethouwer-jpg/HomeHub/blob/main/docs/EGO_LITE_ONDERZOEK.md)). Werkt vanuit een testtaak-issue en levert een rapport.
 
-**Branch- en PR-regels.** Werk vanuit actuele `main` (`git ls-remote origin refs/heads/main` vergelijken met de checkout; afwijking melden). Geen directe pushes op `main`. Push niet op andermans branch. Merge/tag/release alleen met expliciet eigenaarsakkoord voor die actie. Een nieuwe push na een review vraagt een nieuwe review.
+**Zelfstandig toegestaan** (na eigen controle): analyse, ontwikkeling, refactoring, lokale tests, bugfixes, documentatie, roadmap, simulaties, **niet-kritieke merges** en **stabiele niet-kritieke releases**.
 
-**Reviewschaal.** Per bevinding: BLOCKER / HOOG / MIDDEL / LAAG, met bestand/regel, bewijs, risico en kleinste veilige correctie. Eindoordeel: GO / GO MET OPMERKINGEN / NO-GO, uitgesplitst naar eigen tests, geverifieerde CI en open (fysieke) testen.
+**Altijd eigenaarsakkoord (kritiek):** fysieke aansturing van apparaten; Home Assistant-schrijfrechten; wijzigen van productieautomatiseringen; betaalde AI-API's; externe uitwisseling van persoonsgegevens; destructieve migraties of wijzigingen van het opslagformaat zonder migratiepad; wijzigingen aan authenticatie of beveiliging; nieuwe externe toegang; kritieke releases; actieve wijzigingen aan HomeHub; onomkeerbare handelingen. Twijfel = kritiek. Geen agent breidt zijn eigen bevoegdheden uit.
 
-**Handoff-eisen.** Elke PR eindigt met de handoff uit het PR-sjabloon: branch, HEAD-SHA, gewijzigde bestanden, controles met resultaat, wat NIET getest is en waarom, blokkades, voorgestelde volgende stap. Niet uitgevoerd = "niet uitgevoerd", nooit "geslaagd". Feiten (met bron), schattingen en meningen worden gelabeld.
+**Testbewijs.** GitHub Actions telt niet als testbewijs. Draai de tests lokaal en leg commando's en resultaten vast bij de exacte commit (handoff in de PR, of `docs/agents/evidence/`). Niet uitgevoerd = "niet uitgevoerd", nooit "geslaagd".
 
-**Taakkaart.** Een taak start als issue met het sjabloon "Taakkaart" (`.github/ISSUE_TEMPLATE/taakkaart.md`); testtaken met "Testtaak".
+**Reviewstatussen.** `REVIEW_READY` · `CHANGES_REQUESTED` · `GO` · `NO_GO` · `OWNER_APPROVAL_REQUIRED` · `RELEASED`. Per bevinding: BLOCKER / HOOG / MIDDEL / LAAG, met bestand/regel, bewijs, risico en kleinste veilige correctie. Een nieuwe push na een review vraagt een nieuwe review.
+
+**Branches en overdracht.** Werk vanuit actuele `main` (afwijking melden), geen directe pushes op `main`, niet op andermans branch. Een taak start als issue met het sjabloon "Taakkaart"; testtaken met "Testtaak". Elke PR eindigt met de handoff uit het PR-sjabloon. Werk `docs/agents/STATUS.md` en `docs/agents/HANDOVER.md` bij na iedere substantiële sessie (aanmaken bij de eerste).
 <!-- EIND GEDEELDE KERN -->
 
 ### Repo-specifiek (AI Ideeënradar)
-- De publicatie loopt via `.github/workflows/publish.yml`; wijzig de pijplijn of de planning niet zonder opdracht.
+- De publicatie loopt via `.github/workflows/publish.yml`; een wijziging van de pijplijn, de planning of het AI-budget is kritiek.
 - Schermafdrukken en tests gebruiken alleen fictieve testdata (`tests/fixtures`).

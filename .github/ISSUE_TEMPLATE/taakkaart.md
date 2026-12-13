@@ -1,6 +1,6 @@
 ---
 name: Taakkaart
-about: Opdracht voor de bouwer (Claude Code). Eén taakkaart = één branch = één draft-PR.
+about: Opdracht voor de hoofdontwikkelaar (Claude Code), meestal opgesteld door ChatGPT. Eén taakkaart = één branch = één PR.
 title: "[taak] "
 labels: taak
 ---
@@ -23,6 +23,10 @@ labels: taak
 <!-- Elk criterium moet met een commando of waarneming te controleren zijn. -->
 - [ ]
 - [ ]
+
+## Kritiek?
+- [ ] Nee, niet-kritiek: zelfstandig mergen na GO toegestaan
+- [ ] Ja, kritiek (zie AGENTS.md): eigenaarsakkoord vereist
 
 ## Tijdslimiet
 <!-- Bijv. 2 uur werk of vóór <datum>. Daarna stoppen en handoff leveren. -->
