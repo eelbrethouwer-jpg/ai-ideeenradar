@@ -168,6 +168,13 @@ function filteredRanked() {
   return list;
 }
 
+/** Zet zoekterm en filters terug naar de beginstand; sortering en profiel blijven zoals ze zijn. */
+function clearFilters() {
+  Object.assign(ui, { query: '', category: 'alle', kind: 'alle', onlyNew: false, shown: 30 });
+  render();
+  $('zoek').focus();
+}
+
 function viewOntdekken() {
   const list = filteredRanked();
   const cats = [{ id: 'alle', label: 'Alles' }, ...data.categories.filter((c) => store.get().profile.categories[c.id]?.enabled !== false), ...store.get().profile.custom];
@@ -182,7 +189,7 @@ function viewOntdekken() {
     h('p', { class: 'count', attrs: { role: 'status' }, text: `${num(list.length)} resultaten${data.items.length - rankItems(data.items, store.get()).length > 0 ? ` (${data.items.length - rankItems(data.items, store.get()).length} verborgen door je profiel of feedback)` : ''}` }),
     compare, h('div', { class: 'list' }, ...list.slice(0, ui.shown).map((r) => card(r))),
     list.length > ui.shown ? h('button', { class: 'btn', text: 'Toon meer', attrs: { type: 'button' }, on: { click: () => { ui.shown += 30; render(); } } }) : null,
-    list.length === 0 ? h('p', { class: 'empty', text: 'Geen resultaten. Pas de zoekterm of filters aan.' }) : null);
+    list.length === 0 ? h('div', {}, h('p', { class: 'empty', text: 'Geen resultaten. Pas de zoekterm of filters aan.' }), h('button', { class: 'btn', text: 'Filters wissen', attrs: { type: 'button' }, on: { click: clearFilters } })) : null);
 }
 
 function compareTable() {
