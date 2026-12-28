@@ -88,6 +88,34 @@ await run('Ontdekken: zoeken en categorie filteren; score-uitleg ("waarom zie ik
   await context.close();
 });
 
+await run('Ontdekken zonder resultaten: "Filters wissen" zet zoekterm en filters terug, houdt sortering en profiel, en zet de focus in het zoekveld', async () => {
+  const { page, context, problems } = await open({ width: 390, height: 800 });
+  await go(page, 'ontdekken');
+  const sort = page.getByLabel('Sorteren');
+  await sort.selectOption('nieuwste');
+  const before = await cardTitles(page);
+  assert.equal(await page.getByRole('button', { name: 'Filters wissen' }).count(), 0, 'geen knop zolang er resultaten zijn');
+  await page.getByRole('button', { name: 'BBQ & koken' }).click();
+  const kind = page.locator('#view label', { hasText: /^Soort/ }).first().locator('select');
+  await kind.selectOption({ index: 1 });
+  await page.getByLabel('Alleen nieuw').check();
+  await page.fill('#zoek', 'bestaat-niet-test');
+  assert.equal((await cardTitles(page)).length, 0);
+  const stored = await page.evaluate(() => localStorage.getItem('ideeenradar.personal.v1'));
+  await page.getByRole('button', { name: 'Filters wissen' }).click();
+  assert.deepEqual(await cardTitles(page), before);
+  assert.equal(await page.locator('#zoek').inputValue(), '');
+  assert.deepEqual(await page.locator('.chip.on').allTextContents(), [await page.locator('.chip').first().innerText()]);
+  assert.equal(await kind.inputValue(), 'alle');
+  assert.equal(await page.getByLabel('Alleen nieuw').isChecked(), false);
+  assert.equal(await sort.inputValue(), 'nieuwste');
+  assert.equal(await page.evaluate(() => localStorage.getItem('ideeenradar.personal.v1')), stored);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'zoek');
+  assert.ok(await noHScroll(page));
+  assert.deepEqual(problems, []);
+  await context.close();
+});
+
 await run('feedback werkt: "Niet relevant" verbergt het item en blijft na herladen; "Meer hiervan" verandert score en uitleg', async () => {
   const { page, context } = await open({ width: 1280, height: 800 });
   await go(page, 'ontdekken');
