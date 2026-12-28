@@ -53,6 +53,9 @@ function cleanIdea(b) {
     history: (Array.isArray(b.history) ? b.history : []).filter(isObj).slice(-50).map((h) => ({ at: text(h.at, 30), status: STATUSES.includes(h.status) ? h.status : null, rating: Math.round(num(h.rating, 0, 5, 0)), note: text(h.note, 200) })),
     snapshot: { title: text(snap.title, 140), url: /^https:\/\/[^\s<>"']{1,492}$/.test(snap.url || '') ? snap.url : '', summary: text(snap.summary, 320), kind: text(snap.kind, 20) },
     compare: b.compare === true,
+    analysis: text(b.analysis, MAX_NOTE),
+    buildUrl: /^https:\/\/[^\s<>"']{1,492}$/.test(b.buildUrl || '') ? b.buildUrl : '',
+    result: text(b.result, MAX_NOTE),
   };
 }
 
@@ -139,6 +142,15 @@ export function parseImport(textValue) {
   try { raw = JSON.parse(textValue); } catch { return { ok: false, error: 'Geen geldige JSON.' }; }
   if (!isObj(raw) || raw.format !== 'ideeenradar-persoonlijk' || raw.version !== 1) return { ok: false, error: 'Onbekend formaat of versie.' };
   return { ok: true, state: normalize(raw) };
+}
+
+/**
+ * Volgende stap in de route van een idee: selectie → analyse → bouw → terugkoppeling.
+ * Volgt alleen uit wat de gebruiker zelf koos of vastlegde: 'analyse', 'bouw', 'terugkoppeling' of 'klaar'.
+ */
+export function routeStep(idea) {
+  if (idea.status === 'gerealiseerd' || idea.status === 'afgewezen') return idea.result ? 'klaar' : 'terugkoppeling';
+  return idea.status === 'ontwikkeling' || idea.analysis ? 'bouw' : 'analyse';
 }
 
 /** Zet de status van een idee en bewaart de historie van eerdere beoordelingen. */

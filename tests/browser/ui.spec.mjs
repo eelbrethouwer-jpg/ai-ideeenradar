@@ -358,6 +358,43 @@ await run('Verwijderen vraagt bevestiging; verwijderd idee staat met reden onder
   await context.close();
 });
 
+await run('Route van een idee: analyse vastleggen, bouwen, terugkoppelen; eigen idee en bewaarde vondst', async () => {
+  const { page, context, problems } = await open({ width: 390, height: 844 });
+  await page.locator('section[aria-label="Top 5 voor jou"] .card').first().locator('summary', { hasText: 'Beoordelen en uitwerken' }).click();
+  await page.locator('section[aria-label="Top 5 voor jou"] .card').first().locator('select[aria-label="Status in je backlog"]').selectOption('bewaard');
+  await go(page, 'ideeen');
+  await page.locator('summary', { hasText: 'Eigen idee vastleggen' }).click();
+  await page.fill('#eigen-titel', 'TEST routeidee');
+  await page.getByRole('button', { name: 'Idee vastleggen' }).click();
+  const card = page.locator('#view .card', { hasText: 'TEST routeidee' });
+  const current = () => card.locator('.steps [aria-current=step]').innerText();
+  const set = async (label, value) => { const f = card.getByLabel(label, { exact: true }); await f.fill(value); await f.press('Tab'); };
+  assert.equal(await current(), 'Analyse');
+  await card.getByRole('button', { name: 'Start analyse' }).click();
+  assert.equal(await card.locator('select[aria-label="Status"]').inputValue(), 'onderzoek');
+  assert.equal(await card.locator('select[aria-label="Soort tekst"]').inputValue(), 'haalbaarheid');
+  await set('Uitkomst van de analyse', 'TEST analyse: haalbaar');
+  assert.equal(await current(), 'Bouw');
+  assert.equal(await card.locator('select[aria-label="Soort tekst"]').inputValue(), 'claude');
+  assert.match(await card.locator('textarea.prompt').inputValue(), /TEST analyse: haalbaar/);
+  await card.getByRole('button', { name: 'Start bouw' }).click();
+  await set('Link naar de bouw', 'https://example.com/pr/1');
+  await card.getByRole('button', { name: 'Bouw is klaar' }).click();
+  assert.equal(await current(), 'Terugkoppeling');
+  assert.equal(await card.getByRole('group', { name: 'Terugkoppeling naar de selectie' }).count(), 0, 'eigen idee stuurt de selectie niet');
+  await set('Terugkoppeling: wat heeft het opgeleverd?', 'TEST werkt goed');
+  await page.reload(); await page.waitForSelector('#view'); await go(page, 'ideeen');
+  assert.equal(await card.getByLabel('Uitkomst van de analyse').inputValue(), 'TEST analyse: haalbaar');
+  assert.match(await card.locator('.route').innerText(), /route van dit idee is rond/);
+  const found = page.locator('#view .card', { hasNotText: 'TEST routeidee' }).first();
+  await found.locator('select[aria-label="Status"]').selectOption('gerealiseerd');
+  await found.getByRole('button', { name: 'Meer hiervan' }).click();
+  assert.equal(await found.getByRole('button', { name: 'Meer hiervan' }).getAttribute('aria-pressed'), 'true');
+  assert.ok(await noHScroll(page), 'geen horizontaal scrollen');
+  assert.deepEqual(await page.evaluate(() => window.__csp), []); assert.deepEqual(problems, []);
+  await context.close();
+});
+
 await browser.close(); server.close();
 console.log(`\n${passed} geslaagd, ${failed} mislukt`);
 process.exit(failed ? 1 : 0);

@@ -40,6 +40,7 @@ h1{font-size:1.7rem;letter-spacing:-.03em;margin:.4rem 0 .3rem}h2{font-size:1.15
 .sel,.check{display:inline-flex;align-items:center;gap:.4rem;min-height:44px}.check input{width:22px;height:22px}
 textarea.prompt{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.82rem;min-height:9em}
 .maker{border-top:1px solid var(--line);margin-top:.5rem}
+.route{border-top:1px solid var(--line);margin-top:.5rem}.route textarea,.route input{margin:.3rem 0}.steps{display:flex;flex-wrap:wrap;gap:.4rem;list-style:none;padding:0;margin:.4rem 0;font-size:.85rem}.steps li{padding:.15rem .6rem;border-radius:999px;border:1px solid var(--line);color:var(--muted)}.steps li.done{background:var(--accent-weak);color:var(--accent);border-color:transparent}.steps li.now{border-color:var(--accent);color:var(--text);font-weight:650}
 .scroll{overflow-x:auto}.itable{border-collapse:collapse;width:100%;font-size:.88rem}.itable th,.itable td{border-bottom:1px solid var(--line);padding:.35rem .5rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}
 .cats,.follows{list-style:none;padding:0;display:grid;gap:.6rem}.catrow{display:grid;gap:.4rem;padding:.6rem;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 .count{color:var(--muted);font-size:.9rem}.foot{padding:16px;font-size:.8rem;color:var(--muted);text-align:center;border-top:1px solid var(--line)}
