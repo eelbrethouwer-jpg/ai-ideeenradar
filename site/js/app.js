@@ -1,5 +1,5 @@
 import { h, link } from './dom.js';
-import { createStore, parseImport, setStatus, STATUSES, STATUS_LABELS, FEEDBACK, FEEDBACK_LABELS, safeHomeHubUrl, addOwnIdea, deleteIdea, restoreIdea } from './store.js';
+import { createStore, parseImport, setStatus, STATUSES, STATUS_LABELS, FEEDBACK, FEEDBACK_LABELS, safeHomeHubUrl, addOwnIdea, deleteIdea, restoreIdea, routeStep } from './store.js';
 import { loadData } from './data.js';
 import { rankItems, personalScore, buildBriefing, learnedWeights, itemText, hasWord } from './rank.js';
 import { buildPrompt, PROMPT_KINDS, issueUrl, describeItem } from './prompts.js';
@@ -65,12 +65,12 @@ function actions(item) {
     prompts(item));
 }
 
-function prompts(item) {
+function prompts(item, { defaultKind = 'haalbaarheid', defaultProject = '' } = {}) {
   const projects = data.projects.length ? data.projects : [{ id: 'homehub', label: 'HomeHub' }];
-  const sel = h('select', { attrs: { 'aria-label': 'Doelproject' } }, h('option', { text: '(geen specifiek project)', attrs: { value: '' } }), ...projects.map((p) => h('option', { text: p.label, attrs: { value: p.label } })));
-  const kind = h('select', { attrs: { 'aria-label': 'Soort tekst' } }, ...Object.entries(PROMPT_KINDS).map(([k, l]) => h('option', { text: l, attrs: { value: k } })));
+  const sel = h('select', { attrs: { 'aria-label': 'Doelproject' } }, h('option', { text: '(geen specifiek project)', attrs: { value: '' } }), ...projects.map((p) => h('option', { text: p.label, attrs: { value: p.label, selected: p.label === defaultProject } })));
+  const kind = h('select', { attrs: { 'aria-label': 'Soort tekst' } }, ...Object.entries(PROMPT_KINDS).map(([k, l]) => h('option', { text: l, attrs: { value: k, selected: k === defaultKind } })));
   const out = h('textarea', { class: 'prompt', attrs: { readonly: true, rows: 8, 'aria-label': 'Gegenereerde tekst' } });
-  const make = () => { out.value = buildPrompt(kind.value, item, { project: sel.value, notes: store.get().backlog[item.id]?.notes ?? '' }); };
+  const make = () => { const b = store.get().backlog[item.id] ?? {}; out.value = buildPrompt(kind.value, item, { project: sel.value, notes: b.notes, analysis: b.analysis, buildUrl: b.buildUrl, result: b.result }); };
   const copyBtn = h('button', { class: 'btn', text: 'Kopieer', attrs: { type: 'button' }, on: { click: async () => { make(); try { await navigator.clipboard.writeText(out.value); ui.notice = 'Gekopieerd naar het klembord.'; } catch { out.select(); ui.notice = 'Selecteer de tekst en kopieer die zelf.'; } announce(ui.notice); } } });
   const issueLink = h('a', { class: 'btn', text: 'Concept-issue openen op GitHub', attrs: { href: '#', target: '_blank', rel: 'noopener noreferrer', hidden: true } });
   const repos = { HomeHub: 'eelbrethouwer-jpg/HomeHub', Energiehuis: 'eelbrethouwer-jpg/energiehuis_card', 'BBQ Planner': 'eelbrethouwer-jpg/bbq_planner_card', 'Douglas Designer': 'eelbrethouwer-jpg/Douglas-designer', 'Family Organizer': 'eelbrethouwer-jpg/Familie-Planner', 'AI Ideeënradar': 'eelbrethouwer-jpg/ai-ideeenradar' };
@@ -242,13 +242,38 @@ function deletedCard(id, d) {
     d.notes ? h('p', { class: 'hint', text: 'Notitie: ' + d.notes }) : null, h('div', { class: 'row' }, restore, wipeBtn));
 }
 
+/** Selectie → analyse → bouw → terugkoppeling: wat klaar is, de volgende stap en de velden om de uitkomst vast te leggen. */
+function ideaRoute(id, b, live, item) {
+  const step = routeStep(b);
+  const steps = [['selectie', 'Selectie', true], ['analyse', 'Analyse', !!b.analysis], ['bouw', 'Bouw', b.status === 'gerealiseerd'], ['terugkoppeling', 'Terugkoppeling', !!b.result]];
+  const move = (status) => () => { store.update((s) => setStatus(s, item, status, nowIso())); announce(`Status: ${STATUS_LABELS[status]}`); };
+  const next = step === 'analyse' && b.status !== 'onderzoek' ? ['Start analyse', 'onderzoek'] : step === 'bouw' ? (b.status === 'ontwikkeling' ? ['Bouw is klaar', 'gerealiseerd'] : ['Start bouw', 'ontwikkeling']) : null;
+  const hint = { analyse: 'Kopieer hieronder de analysetekst en leg daarna de uitkomst vast.', bouw: 'Kopieer hieronder de ontwikkelprompt; je analyse gaat mee.', terugkoppeling: 'Leg vast wat het heeft opgeleverd, of waarom het niet doorgaat.', klaar: 'De route van dit idee is rond.' }[step];
+  const area = (field, label) => h('textarea', { attrs: { rows: 3, maxlength: 4000, 'aria-label': label, placeholder: label }, text: b[field], on: { change: (e) => store.update((s) => { s.backlog[id][field] = e.target.value; }) } });
+  const buildUrl = h('input', { attrs: { type: 'url', value: b.buildUrl, maxlength: 500, 'aria-label': 'Link naar de bouw', placeholder: 'Link naar de bouw, bijv. issue of pull request (https://, optioneel)', autocomplete: 'off' }, on: { change: (e) => {
+    const v = e.target.value.trim();
+    if (v && !/^https:\/\/[^\s<>"']{1,492}$/.test(v)) { announce('Een link moet met https:// beginnen; niet bewaard.'); return; }
+    store.update((s) => { s.backlog[id].buildUrl = v; });
+  } } });
+  const fb = store.get().feedback[id];
+  const learn = live && (step === 'terugkoppeling' || step === 'klaar') ? h('div', { class: 'chips', attrs: { role: 'group', 'aria-label': 'Terugkoppeling naar de selectie' } }, ...['meer', 'minder'].map((f) => h('button', { class: 'chip' + (fb?.value === f ? ' on' : ''), text: FEEDBACK_LABELS[f], attrs: { type: 'button', 'aria-pressed': String(fb?.value === f) }, on: { click: () => giveFeedback(live, f) } }))) : null;
+  return h('div', { class: 'route' }, h('h4', { text: 'Route van dit idee' }),
+    h('ol', { class: 'steps' }, ...steps.map(([key, label, done]) => h('li', { class: done ? 'done' : key === step ? 'now' : '', attrs: { 'aria-current': key === step ? 'step' : undefined }, text: `${done ? '✓ ' : ''}${label}` }))),
+    h('p', { class: 'hint', text: hint }), next ? h('button', { class: 'btn', text: next[0], attrs: { type: 'button' }, on: { click: move(next[1]) } }) : null,
+    area('analysis', 'Uitkomst van de analyse'), buildUrl, b.buildUrl ? h('p', {}, link('Open de bouw', b.buildUrl)) : null,
+    area('result', 'Terugkoppeling: wat heeft het opgeleverd?'), learn);
+}
+
 function ideaCard(id, b) {
   const live = byId(id);
+  // Ook eigen ideeën en vondsten die niet meer in de radar staan doorlopen de route, op basis van de bewaarde gegevens.
+  const item = live ?? { id, ...b.snapshot, snapshotOnly: true, facts: {}, estimates: {}, sources: [], relevant_for: [] };
+  const defaultKind = { analyse: 'haalbaarheid', bouw: 'claude', terugkoppeling: 'review', klaar: 'review' }[routeStep(b)];
   const notes = h('textarea', { attrs: { rows: 3, maxlength: 4000, 'aria-label': 'Persoonlijke notities' }, text: b.notes, on: { change: (e) => store.update((s) => { s.backlog[id].notes = e.target.value; }) } });
   const tags = h('input', { attrs: { type: 'text', value: b.tags.join(', '), placeholder: 'tags, gescheiden door komma', 'aria-label': 'Tags' }, on: { change: (e) => store.update((s) => { s.backlog[id].tags = e.target.value.split(','); }) } });
   const pr = h('select', { attrs: { 'aria-label': 'Prioriteit' }, on: { change: (e) => store.update((s) => { s.backlog[id].priority = Number(e.target.value); }) } }, ...['Geen', 'Laag', 'Normaal', 'Hoog'].map((l, i) => h('option', { text: `Prioriteit: ${l}`, attrs: { value: i, selected: b.priority === i } })));
   const rating = h('select', { attrs: { 'aria-label': 'Beoordeling' }, on: { change: (e) => store.update((s) => { const v = Number(e.target.value); if (s.backlog[id].rating !== v) s.backlog[id].history.push({ at: nowIso(), status: null, rating: v, note: 'beoordeling' }); s.backlog[id].rating = v; }) } }, ...[0, 1, 2, 3, 4, 5].map((n) => h('option', { text: n ? `Beoordeling: ${'★'.repeat(n)}` : 'Geen beoordeling', attrs: { value: n, selected: b.rating === n } })));
-  const status = h('select', { attrs: { 'aria-label': 'Status' }, on: { change: (e) => store.update((s) => { const it = live ?? { id, ...s.backlog[id].snapshot }; setStatus(s, it, e.target.value, nowIso()); }) } }, ...STATUSES.map((s) => h('option', { text: STATUS_LABELS[s], attrs: { value: s, selected: b.status === s } })));
+  const status = h('select', { attrs: { 'aria-label': 'Status' }, on: { change: (e) => store.update((s) => { setStatus(s, item, e.target.value, nowIso()); }) } }, ...STATUSES.map((s) => h('option', { text: STATUS_LABELS[s], attrs: { value: s, selected: b.status === s } })));
   const reason = h('input', { attrs: { type: 'text', maxlength: 200, value: b.reason ?? '', placeholder: 'Waarom is dit interessant? (korte reden, optioneel)', 'aria-label': 'Reden om te bewaren' }, on: { change: (e) => store.update((s) => { s.backlog[id].reason = e.target.value; }) } });
   const reviewAt = h('input', { attrs: { type: 'date', value: b.reviewAt ?? '', 'aria-label': 'Opnieuw bekijken op' }, on: { change: (e) => store.update((s) => { s.backlog[id].reviewAt = e.target.value; if (e.target.value && s.backlog[id].status !== 'later') { s.backlog[id].history.push({ at: nowIso(), status: 'later', rating: s.backlog[id].rating, note: '' }); s.backlog[id].status = 'later'; } }) } });
   const due = b.reviewAt && b.reviewAt <= nowIso().slice(0, 10) && b.status === 'later';
@@ -256,7 +281,7 @@ function ideaCard(id, b) {
   return h('article', { class: 'card', data: { id } }, h('h3', {}, b.snapshot.url ? link(b.snapshot.title || id, b.snapshot.url) : h('span', { text: b.snapshot.title || id })), h('p', { class: 'summary', text: b.snapshot.summary }),
     h('div', { class: 'row' }, status, pr, rating), reason, h('div', { class: 'row' }, h('label', {}, 'Opnieuw bekijken op ', reviewAt), due ? h('strong', { class: 'hint', text: 'Tijd om te herbeoordelen' }) : null), tags, notes,
     b.history.length ? h('details', {}, h('summary', { text: `Historie (${b.history.length})` }), h('ul', { class: 'plain' }, ...b.history.slice().reverse().map((x) => h('li', { text: `${formatDateTime(x.at)}: ${x.status ? STATUS_LABELS[x.status] : x.note || 'wijziging'}${x.rating ? ` · ${'★'.repeat(x.rating)}` : ''}` })))) : null,
-    live ? prompts(live) : null, remove);
+    ideaRoute(id, b, live, item), prompts(item, { defaultKind, defaultProject: b.projects[0] ?? '' }), remove);
 }
 
 function viewProjecten() {

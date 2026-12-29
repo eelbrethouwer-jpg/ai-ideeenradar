@@ -270,3 +270,33 @@ test('opslag: topSeen wordt gevalideerd en begrensd; oude exports zonder topSeen
   assert.deepEqual(ok.topSeen, { 'github:a/b': ['2026-12-01', '2026-12-02'] });
   assert.deepEqual(normalize({ version: 1 }).topSeen, {});
 });
+
+test('route van een idee: volgende stap volgt uit status en vastgelegde uitkomsten; de velden overleven export en import en gaan mee in de tekst', async () => {
+  const { routeStep, createStore, parseImport, addOwnIdea, deleteIdea, restoreIdea } = await import('../../site/js/store.js');
+  const { buildPrompt } = await import('../../site/js/prompts.js');
+  assert.equal(routeStep({ status: 'bewaard', analysis: '' }), 'analyse');
+  assert.equal(routeStep({ status: 'onderzoek', analysis: 'test: haalbaar' }), 'bouw');
+  assert.equal(routeStep({ status: 'ontwikkeling', analysis: '' }), 'bouw');
+  assert.equal(routeStep({ status: 'gerealiseerd', result: '' }), 'terugkoppeling');
+  assert.equal(routeStep({ status: 'afgewezen', result: 'test: te zwaar' }), 'klaar');
+
+  const store = createStore(null);
+  let id; store.update((s) => { id = addOwnIdea(s, { title: 'TEST idee', summary: 'Test omschrijving' }, NOW).id; });
+  store.update((s) => { Object.assign(s.backlog[id], { analysis: 'TEST analyse', buildUrl: 'https://example.com/pr/1', result: 'TEST resultaat' }); });
+  const back = parseImport(store.exportJson()).state.backlog[id];
+  assert.deepEqual([back.analysis, back.buildUrl, back.result], ['TEST analyse', 'https://example.com/pr/1', 'TEST resultaat']);
+  const s = normalize(store.get());
+  deleteIdea(s, id, '', NOW); restoreIdea(s, id, NOW);
+  assert.equal(s.backlog[id].analysis, 'TEST analyse', 'blijft bij verwijderen en terugzetten');
+  const old = normalize({ backlog: { [id]: { status: 'bewaard' } } }).backlog[id];
+  assert.deepEqual([old.analysis, old.buildUrl, old.result], ['', '', ''], 'oude export blijft geldig');
+  assert.equal(normalize({ backlog: { [id]: { buildUrl: 'javascript:alert(1)' } } }).backlog[id].buildUrl, '');
+
+  const own = { id, ...back.snapshot, snapshotOnly: true, facts: {}, estimates: {}, sources: [], relevant_for: [] };
+  const prompt = buildPrompt('claude', own, back);
+  assert.match(prompt, /Eigen idee \(door mij beschreven, niet geverifieerd\)/);
+  assert.doesNotMatch(prompt, /feiten uit de bron/);
+  assert.match(prompt, /Test omschrijving/);
+  assert.match(prompt, /TEST analyse/);
+  assert.doesNotMatch(buildPrompt('issue', own, back), /TEST analyse|Ontdekking: /, 'het openbare concept-issue krijgt geen eigen uitkomsten');
+});
