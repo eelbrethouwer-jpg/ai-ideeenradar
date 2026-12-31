@@ -388,6 +388,30 @@ await run('Verwijderen vraagt bevestiging; verwijderd idee staat met reden onder
   await context.close();
 });
 
+await run('Mijn ideeën: leeg filter meldt "Geen ideeën met dit filter" met "Toon alles"; zonder bewaarde ideeën blijft de uitleg', async () => {
+  const { page, context, problems } = await open({ width: 390, height: 844 });
+  await go(page, 'ideeen');
+  const empty = page.locator('#view .empty');
+  const showAll = page.getByRole('button', { name: 'Toon alles' });
+  const favorites = page.getByRole('button', { name: 'Favorieten', exact: true });
+  await favorites.click();
+  assert.match(await empty.innerText(), /^Nog niets bewaard/, 'echt niets bewaard: huidige uitleg');
+  assert.equal(await showAll.count(), 0);
+  await page.locator('summary', { hasText: 'Eigen idee vastleggen' }).click();
+  await page.fill('#eigen-titel', 'TEST filteridee');
+  await page.getByRole('button', { name: 'Idee vastleggen' }).click();
+  assert.equal(await empty.innerText(), 'Geen ideeën met dit filter.');
+  assert.ok((await showAll.boundingBox()).height >= 43, 'aanraakdoel ≥ 44 px');
+  await showAll.click();
+  assert.equal(await page.locator('#view .card', { hasText: 'TEST filteridee' }).count(), 1);
+  assert.match(await page.locator('#view .chip.on').innerText(), /^Alles \(1\)$/);
+  assert.match(await page.evaluate(() => document.activeElement.textContent), /^Alles \(1\)$/, 'focus op het filter Alles');
+  assert.equal(await empty.count(), 0);
+  assert.ok(await noHScroll(page), 'geen horizontaal scrollen');
+  assert.deepEqual(await page.evaluate(() => window.__csp), []); assert.deepEqual(problems, []);
+  await context.close();
+});
+
 await run('Route van een idee: analyse vastleggen, bouwen, terugkoppelen; eigen idee en bewaarde vondst', async () => {
   const { page, context, problems } = await open({ width: 390, height: 844 });
   await page.locator('section[aria-label="Top 5 voor jou"] .card').first().locator('summary', { hasText: 'Beoordelen en uitwerken' }).click();
