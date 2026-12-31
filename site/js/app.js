@@ -220,6 +220,14 @@ function ownIdeaForm() {
     h('summary', { text: '+ Eigen idee vastleggen' }), h('p', { class: 'hint', text: 'Voor een idee dat niet uit de radar komt. Het blijft op dit apparaat; er wordt niets geïnstalleerd of uitgevoerd.' }), title, summary, url, project, add, msg);
 }
 
+/** Kiest bij Mijn ideeën weer het filter Alles en zet de focus op die knop (de oude knop verdwijnt). */
+function showAllIdeas() {
+  ui.status = 'alle';
+  ui.confirmDelete = null;
+  render();
+  document.querySelector('#view [aria-label="Status"][role="group"] .chip.on')?.focus();
+}
+
 function viewIdeeen() {
   const st = store.get();
   const entries = ui.status === 'verwijderd' ? [] : Object.entries(st.backlog).filter(([, b]) => ui.status === 'alle' || b.status === ui.status || (ui.status === 'favoriet' && b.favorite));
@@ -227,7 +235,7 @@ function viewIdeeen() {
   const counts = Object.fromEntries(STATUSES.map((s) => [s, Object.values(st.backlog).filter((b) => b.status === s).length]));
   const filter = h('div', { class: 'chips', attrs: { role: 'group', 'aria-label': 'Status' } }, ...[['alle', `Alles (${Object.keys(st.backlog).length})`], ['favoriet', 'Favorieten'], ...STATUSES.map((s) => [s, `${STATUS_LABELS[s]} (${counts[s]})`]), ['verwijderd', `Verwijderd (${deletedEntries.length})`]].map(([id, l]) => h('button', { class: 'chip' + (ui.status === id ? ' on' : ''), text: l, attrs: { type: 'button', 'aria-pressed': ui.status === id }, on: { click: () => { ui.status = id; ui.confirmDelete = null; render(); } } })));
   return h('div', {}, banner(), h('h1', { text: 'Mijn ideeën' }), h('p', { class: 'lead', text: 'Je persoonlijke innovatiebacklog. Alles blijft op dit apparaat; exporteer via Instellingen om het te bewaren of te verplaatsen.' }), ownIdeaForm(), filter,
-    ui.status === 'verwijderd' ? (deletedEntries.length === 0 ? h('p', { class: 'empty', text: 'Niets verwijderd.' }) : h('div', { class: 'list' }, ...deletedEntries.map(([id, d]) => deletedCard(id, d)))) : entries.length === 0 ? h('p', { class: 'empty', text: 'Nog niets bewaard. Tik op een ontdekking op "+ Bewaar", kies onder "Beoordelen en uitwerken" een status, of leg hierboven een eigen idee vast.' }) : h('div', { class: 'list' }, ...entries.map(([id, b]) => ideaCard(id, b))));
+    ui.status === 'verwijderd' ? (deletedEntries.length === 0 ? h('p', { class: 'empty', text: 'Niets verwijderd.' }) : h('div', { class: 'list' }, ...deletedEntries.map(([id, d]) => deletedCard(id, d)))) : entries.length === 0 && Object.keys(st.backlog).length > 0 ? h('div', {}, h('p', { class: 'empty', text: 'Geen ideeën met dit filter.' }), h('button', { class: 'btn', text: 'Toon alles', attrs: { type: 'button' }, on: { click: showAllIdeas } })) : entries.length === 0 ? h('p', { class: 'empty', text: 'Nog niets bewaard. Tik op een ontdekking op "+ Bewaar", kies onder "Beoordelen en uitwerken" een status, of leg hierboven een eigen idee vast.' }) : h('div', { class: 'list' }, ...entries.map(([id, b]) => ideaCard(id, b))));
 }
 
 /** Bevestiging in de pagina (geen pop-up): een korte reden is optioneel; het idee blijft terug te zetten onder Verwijderd. */
