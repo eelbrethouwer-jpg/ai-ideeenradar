@@ -88,6 +88,36 @@ await run('Ontdekken: zoeken en categorie filteren; score-uitleg ("waarom zie ik
   await context.close();
 });
 
+await run('Ontdekken zonder resultaten: "Filters wissen" zet zoekterm en filters terug, houdt sortering en profiel en focust het zoekveld', async () => {
+  const { page, context, problems } = await open({ width: 390, height: 844 });
+  await go(page, 'ontdekken');
+  const all = (await cardTitles(page)).length;
+  const [kind, sort] = [0, 1].map((n) => page.locator('.toolbar select').nth(n));
+  const clear = page.getByRole('button', { name: 'Filters wissen' });
+  assert.equal(await clear.count(), 0, 'geen knop zolang er resultaten zijn');
+  const profile = () => page.evaluate(() => localStorage.getItem('ideeenradar.personal.v1'));
+  const before = await profile();
+  await sort.selectOption('nieuwste');
+  await page.getByRole('button', { name: 'BBQ & koken' }).click();
+  await kind.selectOption({ index: 1 });
+  await page.getByLabel('Alleen nieuw').check();
+  await page.fill('#zoek', 'TEST-bestaat-niet');
+  assert.equal((await cardTitles(page)).length, 0);
+  assert.ok((await clear.boundingBox()).height >= 43, 'aanraakdoel ≥ 44 px');
+  await clear.click();
+  assert.equal((await cardTitles(page)).length, all);
+  assert.equal(await page.locator('#zoek').inputValue(), '');
+  assert.equal(await page.locator('.toolbar .chip.on').innerText(), 'Alles');
+  assert.equal(await kind.inputValue(), 'alle');
+  assert.equal(await page.getByLabel('Alleen nieuw').isChecked(), false);
+  assert.equal(await sort.inputValue(), 'nieuwste', 'sortering blijft gelijk');
+  assert.equal(await profile(), before, 'profiel en opgeslagen gegevens blijven gelijk');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'zoek', 'focus in het zoekveld');
+  assert.ok(await noHScroll(page), 'geen horizontaal scrollen');
+  assert.deepEqual(await page.evaluate(() => window.__csp), []); assert.deepEqual(problems, []);
+  await context.close();
+});
+
 await run('feedback werkt: "Niet relevant" verbergt het item en blijft na herladen; "Meer hiervan" verandert score en uitleg', async () => {
   const { page, context } = await open({ width: 1280, height: 800 });
   await go(page, 'ontdekken');
