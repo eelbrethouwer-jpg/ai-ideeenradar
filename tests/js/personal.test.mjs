@@ -300,3 +300,8 @@ test('route van een idee: volgende stap volgt uit status en vastgelegde uitkomst
   assert.match(prompt, /TEST analyse/);
   assert.doesNotMatch(buildPrompt('issue', own, back), /TEST analyse|Ontdekking: /, 'het openbare concept-issue krijgt geen eigen uitkomsten');
 });
+
+test('prompt noemt een functie die waarschijnlijk al bestaat, met verwijzing', () => {
+  const item = { title: 'TEST', kind: 'project', relevant_for: [{ id: 'radar', evidence: 'x', basis: 'schatting', exists: { label: 'TEST functie', url: 'https://example.com/readme' } }] };
+  assert.match(buildPrompt('haalbaarheid', item), /bestaat waarschijnlijk al \(schatting\): TEST functie https:\/\/example\.com\/readme/);
+});

@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "note": "Korte functielijst per project, overgenomen uit de openbare README waar 'url' naar wijst. Een suggestie krijgt 'bestaat waarschijnlijk al' als alle termen van één groep in 'match' in de brontekst staan; elke groep telt minstens twee woorden (bij twijfel geen label). Deze repository is openbaar: neem niets over uit een privérepository. Projecten zonder openbare README staan er niet in.",
+  "features": [
+    {"project": "energiehuis", "label": "Virtuele thuisbatterij doorrekenen", "url": "https://github.com/eelbrethouwer-jpg/energiehuis_card#v1110--batterij-simulator-30-versiecorrectie-in-voorbereiding", "match": [["battery", "simulator"], ["battery", "simulation"], ["virtual battery"]]},
+    {"project": "energiehuis", "label": "Slim laden van de auto (direct, goedkoop of op zon)", "url": "https://github.com/eelbrethouwer-jpg/energiehuis_card#nieuw-in-v170--smart-energy-intelligence", "match": [["smart charging"], ["ev charging", "solar"], ["ev charging", "tariff"]]},
+    {"project": "energiehuis", "label": "Dynamische stroomprijzen per kwartier tonen", "url": "https://github.com/eelbrethouwer-jpg/energiehuis_card#energiehuis-32--geld--kwartieren", "match": [["dynamic", "electricity price"], ["dynamic", "electricity prices"], ["dynamic", "energy prices"]]},
+    {"project": "energiehuis", "label": "Stroomprijs vooruit schatten", "url": "https://github.com/eelbrethouwer-jpg/energiehuis_card#prijsmodel-v1420", "match": [["electricity price", "forecast"], ["electricity price", "forecasting"], ["energy price", "forecast"]]},
+    {"project": "bbq", "label": "BBQ-planning terugrekenen vanaf de serveertijd", "url": "https://github.com/eelbrethouwer-jpg/bbq_planner_card#mogelijkheden", "match": [["bbq", "planner"], ["bbq", "timeline"], ["kamado", "planner"]]},
+    {"project": "bbq", "label": "Live MEATER-metingen in Home Assistant", "url": "https://github.com/eelbrethouwer-jpg/bbq_planner_card#live-koppeling", "match": [["meater", "home assistant"], ["meater", "integration"]]},
+    {"project": "bbq", "label": "Boodschappenlijst uit recepten", "url": "https://github.com/eelbrethouwer-jpg/bbq_planner_card#historische-functiebeschrijving-rond-v450", "match": [["recipe", "shopping list"]]},
+    {"project": "bbq", "label": "Eigen receptenbibliotheek met import", "url": "https://github.com/eelbrethouwer-jpg/bbq_planner_card#mijn-receptenbibliotheek-en-synchronisatie-v430", "match": [["recipe", "library"], ["recipe", "import"]]},
+    {"project": "douglas", "label": "Zaaglijst en zaagplan voor balkhout", "url": "https://github.com/eelbrethouwer-jpg/Douglas-designer#bestaande-functionaliteit-van-de-ontwerpstudio", "match": [["cut list", "optimizer"], ["cut list", "woodworking"], ["cut list", "lumber"]]},
+    {"project": "douglas", "label": "Buitenkeuken ontwerpen in 2D en 3D", "url": "https://github.com/eelbrethouwer-jpg/Douglas-designer#douglas-designer", "match": [["outdoor kitchen", "3d"], ["outdoor kitchen", "designer"]]},
+    {"project": "douglas", "label": "Materiaallijst bij het ontwerp", "url": "https://github.com/eelbrethouwer-jpg/Douglas-designer#bestaande-functionaliteit-van-de-ontwerpstudio", "match": [["bill of materials", "woodworking"], ["material list", "woodworking"]]},
+    {"project": "radar", "label": "Nieuwe versies van gevolgde projecten melden", "url": "https://github.com/eelbrethouwer-jpg/ai-ideeenradar#werking-pijplijn", "match": [["release", "tracker"], ["release", "notifications"], ["github releases", "feed"]]},
+    {"project": "radar", "label": "RSS-feeds en bronnen dagelijks verzamelen", "url": "https://github.com/eelbrethouwer-jpg/ai-ideeenradar#werking-pijplijn", "match": [["rss", "aggregator"], ["rss", "reader"], ["feed", "aggregator"]]}
+  ]
+}

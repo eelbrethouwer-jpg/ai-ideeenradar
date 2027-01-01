@@ -219,6 +219,51 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class ExistingFeatureTests(unittest.TestCase):
+    """"Heeft mijn app dit al?": met de echte projecten- en functielijst uit config/; de vondsten zelf zijn testtekst."""
+
+    projects = json.loads((CONFIG / "projects.json").read_text(encoding="utf-8"))["projects"]
+    features = json.loads((CONFIG / "features.json").read_text(encoding="utf-8"))["features"]
+    KNOWN = [
+        ("energiehuis", "TEST home battery simulator", "Virtuele thuisbatterij doorrekenen"),
+        ("energiehuis", "TEST smart-charging for your solar roof", "Slim laden van de auto (direct, goedkoop of op zon)"),
+        ("energiehuis", "TEST dynamic electricity prices for energy nerds", "Dynamische stroomprijzen per kwartier tonen"),
+        ("energiehuis", "TEST energy price forecast", "Stroomprijs vooruit schatten"),
+        ("bbq", "TEST BBQ planner", "BBQ-planning terugrekenen vanaf de serveertijd"),
+        ("bbq", "TEST MEATER for Home Assistant", "Live MEATER-metingen in Home Assistant"),
+        ("bbq", "TEST recipe app with shopping list", "Boodschappenlijst uit recepten"),
+        ("bbq", "TEST recipe library", "Eigen receptenbibliotheek met import"),
+        ("douglas", "TEST cut list optimizer", "Zaaglijst en zaagplan voor balkhout"),
+        ("douglas", "TEST outdoor kitchen designer in 3D", "Buitenkeuken ontwerpen in 2D en 3D"),
+        ("radar", "TEST RSS reader", "RSS-feeds en bronnen dagelijks verzamelen"),
+    ]
+
+    def suggest(self, title):
+        item = {"title": title, "summary": "", "facts": {}}
+        return {r["id"]: r for r in score.relevant_projects(item, self.projects, self.features)}
+
+    def test_known_features_are_recognised_with_a_reference(self):
+        self.assertGreaterEqual(len({label for _, _, label in self.KNOWN}), 10)
+        for project, title, label in self.KNOWN:
+            with self.subTest(title=title):
+                found = self.suggest(title)[project]["exists"]
+                self.assertEqual(found["label"], label)
+                self.assertTrue(found["url"].startswith("https://github.com/eelbrethouwer-jpg/"))
+
+    def test_in_doubt_the_suggestion_stays_without_a_label(self):
+        for project, title in [("energiehuis", "TEST battery monitor"), ("bbq", "TEST recipe blog"), ("douglas", "TEST parametric CAD"), ("radar", "TEST trend feed")]:
+            with self.subTest(title=title):
+                self.assertNotIn("exists", self.suggest(title)[project])
+
+    def test_feature_list_is_well_formed(self):
+        ids = {p["id"] for p in self.projects}
+        for feature in self.features:
+            with self.subTest(feature=feature["label"]):
+                self.assertIn(feature["project"], ids)
+                self.assertIsNotNone(model.safe_url(feature["url"]))
+                self.assertTrue(all(len(" ".join(group).split()) >= 2 for group in feature["match"]), "één los woord is te weinig bewijs")
+
+
 class CategoryTests(unittest.TestCase):
     def test_categories_follow_keyword_evidence_not_every_search_that_found_the_item(self):
         item = model.new_item(url="https://github.com/a/b", title="a/b", summary="kamado bbq temperature prediction", kind="project", source_id="github-search", source_label="s",

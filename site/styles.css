@@ -22,7 +22,7 @@ h1{font-size:1.7rem;letter-spacing:-.03em;margin:.4rem 0 .3rem}h2{font-size:1.15
 .card-top{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center}
 .kind,.cat,.flag{font-size:.75rem;padding:.15rem .55rem;border-radius:999px;border:1px solid var(--line);background:var(--surface2);color:var(--muted)}
 .flag{background:var(--accent-weak);color:var(--accent);border-color:transparent;font-weight:650}.flag.warn{background:var(--warn-bg);color:var(--warn)}.flag.ok{background:var(--accent);color:var(--accent-ink)}
-.summary{margin:.2rem 0;overflow-wrap:anywhere}.meta{font-size:.8rem;color:var(--muted);margin:.2rem 0}
+.summary{margin:.2rem 0;overflow-wrap:anywhere}.exists{font-size:.88rem;margin:.3rem 0;overflow-wrap:anywhere}.meta{font-size:.8rem;color:var(--muted);margin:.2rem 0}
 .score-wrap{margin:.3rem 0}.score{display:flex;align-items:center;gap:.6rem;width:100%;background:none;border:0;padding:.35rem 0;min-height:44px;cursor:pointer;text-align:left}
 .score-track{flex:1;height:8px;border-radius:99px;background:var(--surface2);overflow:hidden;display:block}.score-fill{display:block;height:100%;width:var(--w,0%);background:var(--accent);border-radius:99px}
 .score-num{font-weight:700;min-width:2.2em;text-align:right;font-variant-numeric:tabular-nums}
