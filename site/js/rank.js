@@ -23,11 +23,24 @@ export function learnedWeights(feedback) {
   return out;
 }
 
+const USAGE_VALUE = { ja: 1, soms: 0.5, nee: -1 };
+
+/** Leert per categorie uit "Gebruik je het echt?" op gebouwde ideeën; weegt zwaarder dan een mening over een vondst, begrensd op ±12. */
+export function usageWeights(backlog) {
+  const acc = {};
+  for (const b of Object.values(backlog)) {
+    const v = USAGE_VALUE[b.usage?.value];
+    if (v === undefined) continue;
+    for (const c of b.snapshot?.categories ?? []) { const a = (acc[c] ??= { sum: 0, n: 0 }); a.sum += v; a.n += 1; }
+  }
+  return Object.fromEntries(Object.entries(acc).map(([k, a]) => [k, { points: Math.max(-12, Math.min(12, Math.round((12 * a.sum) / (a.n + 2) * 10) / 10)), n: a.n }]));
+}
+
 /**
  * @returns {{total:number, parts:{key:string,points:number,why:string}[], hidden:string|null}}
  * hidden = reden waarom het item standaard niet getoond wordt (categorie uit, geblokkeerd trefwoord, afgewezen, niet relevant/al bekend).
  */
-export function personalScore(item, personal, weights = learnedWeights(personal.feedback)) {
+export function personalScore(item, personal, weights = learnedWeights(personal.feedback), usage = usageWeights(personal.backlog)) {
   const parts = (item.score?.parts ?? []).map((p) => ({ ...p }));
   const base = item.score?.total ?? 0;
   const text = itemText(item);
@@ -61,6 +74,11 @@ export function personalScore(item, personal, weights = learnedWeights(personal.
     const best = catEffects.reduce((a, c) => (Math.abs(c.points) > Math.abs(a.points) ? c : a));
     if (best.points !== 0) parts.push({ key: 'feedback_categorie', points: best.points, why: `jouw eerdere feedback op ${best.n} vondst(en) in dezelfde categorie` });
   }
+  const useEffects = itemCats.map((c) => usage[c]).filter(Boolean);
+  if (useEffects.length) {
+    const best = useEffects.reduce((a, c) => (Math.abs(c.points) > Math.abs(a.points) ? c : a));
+    if (best.points !== 0) parts.push({ key: 'gebruik', points: best.points, why: `of je eerder gebouwde resultaten echt gebruikt (${best.n} in dezelfde categorie)` });
+  }
   for (const s of item.sources ?? []) {
     const w = weights.source[s.id];
     if (w && w.points !== 0) { parts.push({ key: 'feedback_bron', points: Math.round(w.points / 2 * 10) / 10, why: `jouw eerdere feedback op ${w.n} vondst(en) van ${s.label}` }); break; }
@@ -73,7 +91,8 @@ export function personalScore(item, personal, weights = learnedWeights(personal.
 
 export function rankItems(items, personal, { includeHidden = false } = {}) {
   const weights = learnedWeights(personal.feedback);
-  return items.map((item) => ({ item, ...personalScore(item, personal, weights) }))
+  const usage = usageWeights(personal.backlog);
+  return items.map((item) => ({ item, ...personalScore(item, personal, weights, usage) }))
     .filter((r) => includeHidden || !r.hidden)
     .sort((a, b) => b.total - a.total || (b.item.discovered_at > a.item.discovered_at ? 1 : -1));
 }

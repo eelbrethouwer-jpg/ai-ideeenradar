@@ -6,6 +6,10 @@ export const STATUSES = ['nieuw', 'interessant', 'bewaard', 'later', 'onderzoek'
 export const STATUS_LABELS = { nieuw: 'Nieuw ontdekt', interessant: 'Interessant', bewaard: 'Bewaard', later: 'Later bekijken', onderzoek: 'In onderzoek', voorstel: 'Projectvoorstel', ontwikkeling: 'In ontwikkeling', gerealiseerd: 'Gerealiseerd', afgewezen: 'Afgewezen' };
 export const FEEDBACK = ['meer', 'minder', 'niet_relevant', 'al_bekend', 'voor_project'];
 export const FEEDBACK_LABELS = { meer: 'Meer hiervan', minder: 'Minder hiervan', niet_relevant: 'Niet relevant', al_bekend: 'Al bekend', voor_project: 'Interessant voor een project' };
+/** Antwoorden op "Was het de moeite waard?": gebruik je het gebouwde resultaat echt? */
+export const USAGE = ['ja', 'soms', 'nee'];
+export const USAGE_LABELS = { ja: 'Ja, ik gebruik het', soms: 'Soms', nee: 'Nee' };
+export const USAGE_AFTER_DAYS = 30;
 const MAX_NOTE = 4000;
 const MAX_ITEMS = 2000;
 const MAX_DELETED = 200;
@@ -37,6 +41,8 @@ export function safeHomeHubUrl(value) {
   } catch { return ''; }
 }
 
+const cleanCategories = (v) => (Array.isArray(v) ? v : []).filter((c) => CATEGORY_ID.test(String(c))).slice(0, 8);
+
 /** Zet één backlog-item om in een geldig item (onbekende velden vervallen). */
 function cleanIdea(b) {
   const snap = isObj(b.snapshot) ? b.snapshot : {};
@@ -51,7 +57,8 @@ function cleanIdea(b) {
     tags: (Array.isArray(b.tags) ? b.tags : []).map((t) => text(t, 30).toLowerCase().trim()).filter(Boolean).slice(0, 12),
     projects: (Array.isArray(b.projects) ? b.projects : []).map((t) => text(t, 40)).filter(Boolean).slice(0, 8),
     history: (Array.isArray(b.history) ? b.history : []).filter(isObj).slice(-50).map((h) => ({ at: text(h.at, 30), status: STATUSES.includes(h.status) ? h.status : null, rating: Math.round(num(h.rating, 0, 5, 0)), note: text(h.note, 200) })),
-    snapshot: { title: text(snap.title, 140), url: /^https:\/\/[^\s<>"']{1,492}$/.test(snap.url || '') ? snap.url : '', summary: text(snap.summary, 320), kind: text(snap.kind, 20) },
+    snapshot: { title: text(snap.title, 140), url: /^https:\/\/[^\s<>"']{1,492}$/.test(snap.url || '') ? snap.url : '', summary: text(snap.summary, 320), kind: text(snap.kind, 20), categories: cleanCategories(snap.categories) },
+    usage: isObj(b.usage) && USAGE.includes(b.usage.value) ? { value: b.usage.value, at: text(b.usage.at, 30) } : null,
     compare: b.compare === true,
     analysis: text(b.analysis, MAX_NOTE),
     buildUrl: /^https:\/\/[^\s<>"']{1,492}$/.test(b.buildUrl || '') ? b.buildUrl : '',
@@ -177,8 +184,28 @@ export function setStatus(state, item, status, now) {
   const b = state.backlog[item.id] ?? { status: 'nieuw', favorite: false, priority: 0, rating: 0, notes: '', reason: '', reviewAt: '', tags: [], projects: [], history: [], snapshot: {}, compare: false };
   if (b.status !== status) b.history = [...(b.history ?? []), { at: now, status, rating: b.rating, note: '' }];
   b.status = status;
-  b.snapshot = { title: item.title, url: item.url, summary: item.summary, kind: item.kind };
+  b.snapshot = { title: item.title, url: item.url, summary: item.summary, kind: item.kind, categories: cleanCategories(item.categories ?? b.snapshot?.categories) };
   state.backlog[item.id] = b;
+}
+
+/** Moment waarop het idee (voor het laatst) op Gerealiseerd is gezet, of '' als dat niet bekend is. */
+export const builtAt = (idea) => [...(idea.history ?? [])].reverse().find((h) => h.status === 'gerealiseerd')?.at ?? '';
+
+/** Vraag om een oordeel: gebouwd, minstens 30 dagen geleden en nog niet beantwoord. */
+export function usageDue(idea, now) {
+  if (idea.status !== 'gerealiseerd' || idea.usage) return false;
+  return Date.parse(now) - Date.parse(builtAt(idea)) >= USAGE_AFTER_DAYS * 86400000;
+}
+
+/**
+ * Legt het antwoord vast ('' wist het). `live` is de vondst als die nog in de radar staat: daaruit komen de categorieën
+ * voor ideeën die bewaard zijn voordat die werden onthouden.
+ */
+export function setUsage(state, id, value, now, live = null) {
+  const b = state.backlog[id]; if (!b || (value && !USAGE.includes(value))) return false;
+  b.usage = value ? { value, at: now } : null;
+  if (live?.categories?.length) b.snapshot.categories = cleanCategories(live.categories);
+  return true;
 }
 
 /**
