@@ -300,3 +300,73 @@ test('route van een idee: volgende stap volgt uit status en vastgelegde uitkomst
   assert.match(prompt, /TEST analyse/);
   assert.doesNotMatch(buildPrompt('issue', own, back), /TEST analyse|Ontdekking: /, 'het openbare concept-issue krijgt geen eigen uitkomsten');
 });
+
+test('was het de moeite waard: na 30 dagen één vraag, en het antwoord verschuift de score met uitleg', async () => {
+  const { usageDue, setUsage } = await import('../../site/js/store.js');
+  const item = items.find((i) => i.categories.length);
+  const s = emptyState(); setStatus(s, item, 'gerealiseerd', '2026-11-01T06:30:00Z');
+  const idea = () => s.backlog[item.id];
+  assert.equal(usageDue(idea(), '2026-11-30T06:30:00Z'), false, 'na 29 dagen nog niet');
+  assert.equal(usageDue(idea(), NOW), true, 'na 30 dagen wel');
+  assert.equal(usageDue({ ...idea(), status: 'ontwikkeling' }, NOW), false, 'alleen gebouwde ideeën');
+  assert.equal(usageDue({ ...idea(), history: [], builtAt: '' }, NOW), false, 'zonder bouwdatum geen vraag');
+
+  const before = personalScore(item, s);
+  assert.ok(!before.parts.some((p) => p.key === 'gebruik'));
+  assert.equal(setUsage(s, item.id, 'misschien', NOW), false);
+  assert.equal(setUsage(s, item.id, 'ja', NOW), true);
+  assert.equal(usageDue(idea(), '2027-06-01T00:00:00Z'), false, 'wordt maar één keer gevraagd');
+  const yes = personalScore(item, s);
+  assert.equal(yes.parts.find((p) => p.key === 'gebruik').points, 4);
+  assert.match(yes.parts.find((p) => p.key === 'gebruik').why, /echt gebruikt/);
+  assert.ok(yes.total >= before.total);
+  assert.equal(rankItems(items, s).find((r) => r.item.id === item.id).total, yes.total);
+  setUsage(s, item.id, 'nee', NOW);
+  assert.equal(personalScore(item, s).parts.find((p) => p.key === 'gebruik').points, -4);
+
+  const back = parseImport(createStoreWith(s).exportJson()).state.backlog[item.id];
+  assert.equal(back.usage.value, 'nee', 'overleeft export en import');
+  assert.deepEqual(back.snapshot.categories, item.categories);
+  assert.equal(normalize({ backlog: { 'own:a': { status: 'gerealiseerd', usage: { value: '<x>' } } } }).backlog['own:a'].usage, null);
+});
+
+test('was het de moeite waard: een ouder idee krijgt de categorieën van de vondst bij het antwoord', async () => {
+  const { setUsage } = await import('../../site/js/store.js');
+  const item = items.find((i) => i.categories.length);
+  const s = normalize({ backlog: { [item.id]: { status: 'gerealiseerd', snapshot: { title: 'TEST' } } } });
+  setUsage(s, item.id, 'ja', NOW, item);
+  assert.deepEqual(s.backlog[item.id].snapshot.categories, item.categories);
+});
+
+test('was het de moeite waard: een import met categorie __proto__ laat het objectprototype ongemoeid', () => {
+  const back = parseImport(JSON.stringify({
+    format: 'ideeenradar-persoonlijk', version: 1,
+    backlog: { 'own:test': { status: 'gerealiseerd', usage: { value: 'ja', at: NOW }, snapshot: { title: 'TEST', categories: ['__proto__', 'constructor'] } } },
+    feedback: { 'own:test': { value: 'meer', categories: ['__proto__', 'constructor'], source: '__proto__' } },
+  })).state;
+  const item = { ...items[0], categories: ['__proto__', 'constructor', 'toString'] };
+  const scored = personalScore(item, back);
+  assert.ok(Number.isFinite(scored.total));
+  assert.ok(scored.parts.every((p) => Number.isFinite(p.points)));
+  for (const key of ['sum', 'n', 'points']) assert.equal({}[key], undefined, `Object.prototype.${key} blijft leeg`);
+});
+
+test('was het de moeite waard: de bouwdatum overleeft het inkorten van de historie', async () => {
+  const { usageDue } = await import('../../site/js/store.js');
+  const item = items[0];
+  const rate = (s) => { for (let i = 0; i < 60; i++) s.backlog[item.id].history.push({ at: NOW, status: null, rating: 1, note: 'beoordeling' }); };
+  const store = createStore(null);
+  store.update((s) => setStatus(s, item, 'gerealiseerd', '2026-11-01T06:30:00Z'));
+  store.update(rate);
+  const back = parseImport(store.exportJson()).state.backlog[item.id];
+  assert.ok(!back.history.some((h) => h.status === 'gerealiseerd'), 'de historische regel is ingekort');
+  assert.equal(usageDue(back, NOW), true);
+
+  // Bestaande gegevens zonder apart bewaarde bouwdatum: die komt uit de historie, vóór het inkorten.
+  const old = normalize({ backlog: { [item.id]: { status: 'gerealiseerd', history: [{ at: '2026-11-01T06:30:00Z', status: 'gerealiseerd' }] } } });
+  const filled = { backlog: { [item.id]: { ...old.backlog[item.id], builtAt: undefined } } };
+  for (let i = 0; i < 60; i++) filled.backlog[item.id].history.push({ at: NOW, status: null, rating: 1 });
+  assert.equal(usageDue(normalize(filled).backlog[item.id], NOW), true);
+});
+
+function createStoreWith(state) { const st = createStore(null); st.replace(state); return st; }

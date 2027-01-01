@@ -477,6 +477,32 @@ await run('Route van een idee: analyse vastleggen, bouwen, terugkoppelen; eigen 
   await context.close();
 });
 
+await run('Was het de moeite waard: een maand na het bouwen één vraag; het antwoord verschijnt in de score-uitleg', async () => {
+  const { page, context, problems } = await open({ width: 390, height: 844 });
+  const first = page.locator('section[aria-label="Top 5 voor jou"] .card').first();
+  const id = await first.getAttribute('data-id');
+  await first.locator('summary', { hasText: 'Beoordelen en uitwerken' }).click();
+  await first.locator('select[aria-label="Status in je backlog"]').selectOption('gerealiseerd');
+  const section = page.locator('section[aria-label="Was het de moeite waard?"]');
+  assert.equal(await section.count(), 0, 'net gebouwd: nog geen vraag');
+  await page.evaluate(() => { const k = 'ideeenradar.personal.v1'; const s = JSON.parse(localStorage.getItem(k)); for (const b of Object.values(s.backlog)) { b.builtAt = '2020-01-01T00:00:00Z'; for (const x of b.history) x.at = b.builtAt; } localStorage.setItem(k, JSON.stringify(s)); });
+  await page.reload(); await page.waitForSelector('#view .card');
+  assert.equal(await section.locator('.card').count(), 1);
+  assert.ok(await noHScroll(page), 'geen horizontaal scrollen');
+  await section.getByRole('button', { name: 'Ja, ik gebruik het' }).click();
+  await section.waitFor({ state: 'detached' });
+  await go(page, 'ideeen');
+  const card = page.locator(`#view .card[data-id="${id}"]`);
+  assert.match(await card.locator('.usage').innerText(), /Ja, ik gebruik het[\s\S]*Effect op de score/);
+  assert.equal(await card.getByRole('button', { name: 'Ja, ik gebruik het' }).count(), 0, 'niet opnieuw gevraagd');
+  await go(page, 'ontdekken');
+  const found = page.locator(`#view .card[data-id="${id}"]`);
+  await found.locator('button.score').click();
+  assert.match(await found.locator('.why').innerText(), /\+4 of je eerder gebouwde resultaten echt gebruikt/);
+  assert.deepEqual(await page.evaluate(() => window.__csp), []); assert.deepEqual(problems, []);
+  await context.close();
+});
+
 await browser.close(); server.close();
 console.log(`\n${passed} geslaagd, ${failed} mislukt`);
 process.exit(failed ? 1 : 0);
