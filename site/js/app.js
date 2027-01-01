@@ -182,16 +182,17 @@ function viewOntdekken() {
   const search = h('input', { attrs: { type: 'search', id: 'zoek', placeholder: 'Zoek in titel, samenvatting en onderwerpen…', value: ui.query, 'aria-label': 'Zoeken', autocomplete: 'off' }, on: { input: (e) => { ui.query = e.target.value; ui.shown = 30; renderKeepFocus('zoek'); } } });
   const sel = (label, value, options, set) => h('label', { class: 'sel' }, label, h('select', { on: { change: (e) => { set(e.target.value); ui.shown = 30; render(); } } }, ...options.map(([v, l]) => h('option', { text: l, attrs: { value: v, selected: v === value } }))));
   const compare = ui.compare.length >= 2 ? compareTable() : null;
+  const filtered = ui.query.trim() !== '' || ui.category !== 'alle' || ui.kind !== 'alle' || ui.onlyNew;
   return h('div', {}, banner(), h('h1', { text: 'Ontdekken' }),
     h('div', { class: 'toolbar' }, search,
       h('div', { class: 'chips', attrs: { role: 'group', 'aria-label': 'Categorie' } }, ...cats.map((c) => h('button', { class: 'chip' + (ui.category === c.id ? ' on' : ''), text: c.label, attrs: { type: 'button', 'aria-pressed': ui.category === c.id }, on: { click: () => { ui.category = c.id; ui.shown = 30; render(); } } }))),
       h('div', { class: 'row' }, sel('Soort', ui.kind, [['alle', 'Alle soorten'], ...Object.entries(KIND_LABELS)], (v) => { ui.kind = v; }), sel('Sorteren', ui.sort, [['relevantie', 'Relevantie'], ['nieuwste', 'Nieuw ontdekt'], ['activiteit', 'Laatste activiteit']], (v) => { ui.sort = v; }),
         h('label', { class: 'check' }, h('input', { attrs: { type: 'checkbox', checked: ui.onlyNew }, on: { change: (e) => { ui.onlyNew = e.target.checked; ui.shown = 30; render(); } } }), ' Alleen nieuw'))),
     h('p', { class: 'count', attrs: { role: 'status' }, text: `${num(list.length)} resultaten${data.items.length - rankItems(data.items, store.get()).length > 0 ? ` (${data.items.length - rankItems(data.items, store.get()).length} verborgen door je profiel of feedback)` : ''}` }),
+    filtered ? h('button', { class: 'btn', text: 'Filters wissen', attrs: { type: 'button' }, on: { click: clearFilters } }) : null,
     compare, h('div', { class: 'list' }, ...list.slice(0, ui.shown).map((r) => card(r))),
     list.length > ui.shown ? h('button', { class: 'btn', text: 'Toon meer', attrs: { type: 'button' }, on: { click: () => { ui.shown += 30; render(); } } }) : null,
-    list.length === 0 ? h('p', { class: 'empty', text: 'Geen resultaten. Pas de zoekterm of filters aan.' }) : null,
-    list.length === 0 ? h('button', { class: 'btn', text: 'Filters wissen', attrs: { type: 'button' }, on: { click: clearFilters } }) : null);
+    list.length === 0 ? h('p', { class: 'empty', text: 'Geen resultaten. Pas de zoekterm of filters aan.' }) : null);
 }
 
 function compareTable() {
