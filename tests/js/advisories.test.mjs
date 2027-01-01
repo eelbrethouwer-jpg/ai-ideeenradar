@@ -1,0 +1,70 @@
+// Veiligheidsmeldingen: alle gegevens hieronder zijn verzonnen testdata.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { checkAdvisories, parseGitHub, parseNode, inRange, verdict, relevant, NODE_LIST } from '../../site/js/advisories.js';
+import { normalize, createStore, parseImport } from '../../site/js/store.js';
+
+const NOW = Date.parse('2026-12-01T00:00:00Z');
+const gh = (over = {}) => ({ ghsa_id: 'GHSA-test-test-test', html_url: 'https://github.com/caddyserver/caddy/security/advisories/GHSA-test-test-test', summary: 'TEST-lek', severity: 'high', state: 'published', published_at: '2026-11-01T00:00:00Z',
+  vulnerabilities: [{ package: { ecosystem: 'go', name: 'test/caddy' }, vulnerable_version_range: '>= 2.0.0, < 2.9.0', patched_versions: '2.9.0' }], ...over });
+const node = { 1: { cve: ['CVE-TEST-1'], vulnerable: '22.x || 24.x', patched: '^22.5.0 || ^24.2.0', ref: 'https://nodejs.org/en/blog/test', description: 'TEST-lek Node', severity: 'low' } };
+
+test('bron en getroffen versies komen uit het antwoord; ingetrokken en vreemde links vallen weg', () => {
+  const [a, ...rest] = parseGitHub('caddyserver/caddy', [gh(), gh({ withdrawn_at: '2026-11-02T00:00:00Z' }), gh({ html_url: 'https://evil.example/x' })]);
+  assert.equal(rest.length, 0);
+  assert.equal(a.source, 'GitHub-advisory van caddyserver/caddy');
+  assert.equal(a.affected[0].range, '>= 2.0.0, < 2.9.0');
+  assert.equal(parseNode(node)[0].source, 'Node.js security-wg');
+  assert.equal(parseGitHub('a/b', { message: 'x' }), null);
+  const [old] = parseNode({ 7: { vulnerable: '4.x', patched: '^4.1.0', ref: '' } });
+  assert.equal(old.id, 'Node-melding 7', 'zonder CVE of link valt een melding niet weg');
+  assert.match(old.url, /^https:\/\/github\.com\/nodejs\/security-wg\//);
+});
+
+test('versievergelijking: alleen een duidelijk bereik geeft een oordeel, anders onbekend', () => {
+  assert.equal(inRange('2.8.4', '>= 2.0.0, < 2.9.0'), true);
+  assert.equal(inRange('v2.9.0', '>= 2.0.0, < 2.9.0'), false);
+  assert.equal(inRange('2.10.0', '<= 2.9.1'), false, 'getallen, geen tekstvergelijking');
+  assert.equal(inRange('22.1.0', '22.x || 24.x'), true);
+  assert.equal(inRange('8.17.0', '<=8.x'), true);
+  for (const [v, r] of [['', '< 2.9.0'], ['2.8', '< 2.9.0'], ['2.8.0', 'alle versies'], ['2.8.0', '2.4.1'], ['2.8.0', '< 2.9.0-beta.1'], ['2.8.0', '']]) assert.equal(inRange(v, r), null, `${v} / ${r}`);
+});
+
+test('oordeel: onbekende versie, geraakt, en bij Node is de opgeloste versie niet meer geraakt', () => {
+  const [a] = parseGitHub('caddyserver/caddy', [gh()]);
+  assert.equal(verdict(a, ''), 'onbekend');
+  assert.equal(verdict(a, '2.8.0'), 'geraakt');
+  const [n] = parseNode(node);
+  assert.equal(verdict(n, '22.4.9'), 'geraakt');
+  assert.equal(verdict(n, '22.5.0'), 'niet');
+  assert.equal(verdict(n, '24.1.0'), 'geraakt');
+  assert.equal(verdict({ ...a, affected: [] }, '2.8.0'), 'onbekend');
+});
+
+test('oude meldingen verschijnen alleen als ze jouw versie raken', () => {
+  const old = parseGitHub('caddyserver/caddy', [gh({ published_at: '2024-01-01T00:00:00Z' })]);
+  assert.equal(relevant(old, '', NOW).length, 0);
+  assert.equal(relevant(old, '2.8.0', NOW).length, 1);
+});
+
+test('controle stuurt geen eigen versie mee, gebruikt voor Node de Node-lijst, onthoudt alleen gelukte antwoorden en meldt fouten', async () => {
+  const urls = []; const mem = new Map();
+  const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  const fetchFn = async (url) => { urls.push(url); if (url.includes('kapot/repo')) return { ok: false, status: 403 }; return { ok: true, status: 200, json: async () => (url === NODE_LIST ? node : [gh()]) }; };
+  const repos = ['caddyserver/caddy', 'nodejs/node', 'kapot/repo'];
+  const first = await checkAdvisories(repos, { fetchFn, storage, now: NOW });
+  assert.equal(first[0].advisories.length, 1);
+  assert.equal(first[1].advisories[0].id, 'CVE-TEST-1');
+  assert.match(first[2].error, /Limiet/);
+  await checkAdvisories(repos, { fetchFn, storage, now: NOW + 1000 });
+  assert.equal(urls.length, 4, 'alleen de mislukte wordt opnieuw geprobeerd');
+  assert.ok(urls.every((u) => u === NODE_LIST || /^https:\/\/api\.github\.com\/repos\/[a-z/]+\/security-advisories\?state=published&sort=published&per_page=100$/.test(u)));
+});
+
+test('eigen versies: alleen geldige voor gevolgde onderdelen; oude gegevens, export en import blijven werken', () => {
+  assert.deepEqual(normalize({ version: 1 }).versions, {});
+  const s = normalize({ follows: ['caddyserver/caddy'], versions: { 'caddyserver/caddy': '2.8.4', 'niet/gevolgd': '1.0.0', __proto__x: 'x' } });
+  assert.deepEqual(s.versions, { 'caddyserver/caddy': '2.8.4' });
+  const store = createStore(null); store.replace(s);
+  assert.deepEqual(parseImport(store.exportJson()).state.versions, s.versions);
+});

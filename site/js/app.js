@@ -5,13 +5,14 @@ import { rankItems, personalScore, buildBriefing, learnedWeights, usageWeights, 
 import { buildPrompt, PROMPT_KINDS, issueUrl, describeItem } from './prompts.js';
 import { formatDate, formatDateTime, age, KIND_LABELS, num } from './format.js';
 import { checkReleases } from './releases.js';
+import { checkAdvisories, relevant } from './advisories.js';
 import { assess, ASSESS_NOTE } from './assess.js';
 import { shrinkImage } from './images.js';
 
 const store = createStore();
 const ROUTES = [['vandaag', 'Vandaag'], ['ontdekken', 'Ontdekken'], ['ideeen', 'Mijn ideeën'], ['projecten', 'Projecten'], ['volgen', 'Volgen'], ['instellingen', 'Instellingen']];
 const emptyDraft = () => ({ title: '', summary: '', url: '', project: '' });
-const ui = { query: '', category: 'alle', kind: 'alle', onlyNew: false, sort: 'relevantie', shown: 30, status: 'alle', compare: [], open: new Set(), releases: null, releaseBusy: false, notice: '', confirmDelete: null, draft: emptyDraft(), draftImages: [], imageQueue: [], imageBusy: false, imageRun: 0 };
+const ui = { query: '', category: 'alle', kind: 'alle', onlyNew: false, sort: 'relevantie', shown: 30, status: 'alle', compare: [], open: new Set(), releases: null, releaseBusy: false, advisories: null, advisoryKey: '', repoDraft: '', notice: '', confirmDelete: null, draft: emptyDraft(), draftImages: [], imageQueue: [], imageBusy: false, imageRun: 0 };
 let data = { items: [], categories: [], projects: [], sources: [], generatedAt: null, stale: true, state: null, error: null };
 const $ = (id) => document.getElementById(id);
 const nowIso = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
@@ -150,6 +151,50 @@ function banner() {
   return msgs.length ? h('div', { class: 'banners', attrs: { role: 'status' } }, ...msgs.map(([k, t]) => h('p', { class: 'banner ' + k, text: t }))) : null;
 }
 
+// ---------- veiligheidsmeldingen ----------
+/** Controleert zelf zodra je iets volgt (6 uur onthouden): dit nieuws moet je niet kunnen missen. */
+function loadAdvisories() {
+  const follows = store.get().follows; const key = follows.join(' ');
+  if (key === ui.advisoryKey) return;
+  ui.advisoryKey = key; ui.advisories = null;
+  if (!follows.length) return;
+  checkAdvisories(follows).catch(() => follows.map((repo) => ({ repo, error: 'Controle mislukt.' }))).then((result) => {
+    if (key !== ui.advisoryKey) return;
+    ui.advisories = result; scheduleRender();
+  });
+}
+
+const VERDICTS = { geraakt: 'Jouw versie valt binnen de getroffen versies.', niet: 'Jouw versie valt buiten het genoemde bereik; controleer dit bij de bron.', onbekend: 'Controleer je versie.' };
+
+function advisoryRow(a) {
+  const affected = a.affected.filter((x) => x.range).map((x) => `${x.pkg ? x.pkg + ' ' : ''}${x.range}${x.patched ? ` (opgelost in ${x.patched})` : ''}`).join('; ');
+  return h('li', {}, link(a.title, a.url), h('p', { class: 'meta', text: `${a.id}${a.severity ? ` · ernst volgens de bron: ${a.severity}` : ''}${a.published ? ` · ${formatDate(a.published)}` : ''} · Bron: ${a.source}` }),
+    h('p', { text: `Getroffen versies: ${affected || 'niet genoemd door de bron'}` }), h('p', {}, h('strong', { class: a.verdict === 'geraakt' ? 'neg' : '', text: VERDICTS[a.verdict] })));
+}
+
+/** Op Vandaag (compact) staan per onderdeel de drie belangrijkste; onder Volgen alles, met een veld voor je eigen versie. */
+function advisorySection({ compact = false } = {}) {
+  const st = store.get();
+  if (!st.follows.length) return null;
+  const blocks = st.follows.map((repo) => {
+    const res = ui.advisories?.find((x) => x.repo === repo);
+    const version = st.versions[repo] ?? '';
+    const list = res?.advisories ? relevant(res.advisories, version).filter((a) => !compact || a.verdict !== 'niet') : [];
+    if (compact && !list.length && !res?.error) return null;
+    const field = compact ? null : h('input', { attrs: { type: 'text', value: version, placeholder: 'jouw versie, bijv. 1.2.3', 'aria-label': `Jouw versie van ${repo}`, autocomplete: 'off', maxlength: 30 }, on: { change: (e) => {
+      const v = e.target.value.trim();
+      if (v && !/^v?\d{1,6}(?:\.\d{1,6}){2,3}$/.test(v)) { announce('Voer een volledige versie in, bijvoorbeeld 1.2.3; niet bewaard.'); return; }
+      store.update((s) => { if (v) s.versions[repo] = v; else delete s.versions[repo]; });
+    } } });
+    const status = !res ? 'Bezig met controleren…' : res.error ? `Niet gecontroleerd: ${res.error}` : list.length ? '' : 'Geen recente melding bij deze bron. Dat betekent niet dat er geen lek is.';
+    const shown = compact ? list.slice(0, 3) : list;
+    return h('article', { class: 'card compact advisory', data: { id: 'lek:' + repo } }, h('h3', { text: repo }), field, status ? h('p', { class: 'hint', text: status }) : null,
+      shown.length ? h('ul', { class: 'plain' }, ...shown.map(advisoryRow)) : null,
+      list.length > shown.length ? h('p', {}, h('a', { text: `Nog ${list.length - shown.length} onder Volgen`, attrs: { href: '#/volgen' } })) : null);
+  }).filter(Boolean);
+  return section('Veiligheidsmeldingen', blocks, compact ? null : 'Bekende lekken in wat je volgt: wat jouw versie raakt en verder recente meldingen. Je versie wordt alleen in deze browser vergeleken en niet verstuurd.');
+}
+
 function viewVandaag() {
   const st = store.get(); const b = buildBriefing(data.items, st, nowIso());
   // Onthoud dat deze vondsten vandaag in de Top 5 stonden (eenmalig per dag; daarna verandert er niets en dus ook geen nieuwe weergave).
@@ -161,6 +206,7 @@ function viewVandaag() {
   const parts = [
     h('h1', { text: 'Vandaag' }), h('p', { class: 'lead', text: `${greeting}. Een korte selectie, geen eindeloze feed.` }),
     data.items.length === 0 ? h('p', { class: 'empty', text: 'Er zijn nog geen ontdekkingen om te tonen.' }) : null,
+    advisorySection({ compact: true }),
     section('Was het de moeite waard?', Object.entries(st.backlog).filter(([, x]) => usageDue(x, nowIso())).map(([id, x]) => h('article', { class: 'card compact', data: { id } }, h('h3', {}, x.snapshot.url ? link(x.snapshot.title || id, x.snapshot.url) : h('span', { text: x.snapshot.title || id })), usageQuestion(id, x)))),
     section('Top 5 voor jou', cards(b.top), 'Geordend op de openbare score plus jouw profiel en feedback. Tik op de score voor de uitleg.'),
     section('Nieuw sinds je laatste bezoek', b.nieuw.filter((r) => !b.top.includes(r)).map((r) => card(r, { compact: true }))),
@@ -381,14 +427,15 @@ function viewProjecten() {
 
 function viewVolgen() {
   const st = store.get();
-  const input = h('input', { attrs: { id: 'volg-repo', type: 'text', placeholder: 'eigenaar/repository', 'aria-label': 'Repository om te volgen', autocomplete: 'off' } });
-  const add = () => { const v = input.value.trim().replace(/^https:\/\/github\.com\//, '').replace(/\/$/, '').toLowerCase(); if (!/^[a-z0-9][a-z0-9_.-]{0,59}\/(?!\.\.?$)[a-z0-9_.-]{1,100}$/.test(v)) { announce('Voer een repository in als eigenaar/naam.'); return; } store.update((s) => { s.follows = [...s.follows, v]; }); ui.releases = null; };
+  const input = h('input', { attrs: { id: 'volg-repo', type: 'text', placeholder: 'eigenaar/repository', 'aria-label': 'Repository om te volgen', autocomplete: 'off', value: ui.repoDraft }, on: { input: (e) => { ui.repoDraft = e.target.value; } } });
+  const add = () => { const v = input.value.trim().replace(/^https:\/\/github\.com\//, '').replace(/\/$/, '').toLowerCase(); if (!/^[a-z0-9][a-z0-9_.-]{0,59}\/(?!\.\.?$)[a-z0-9_.-]{1,100}$/.test(v)) { announce('Voer een repository in als eigenaar/naam.'); return; } ui.repoDraft = ''; store.update((s) => { s.follows = [...s.follows, v]; }); ui.releases = null; };
   const results = ui.releases ?? [];
-  return h('div', {}, banner(), h('h1', { text: 'Volgen' }), h('p', { class: 'lead', text: 'Projecten waarvan je nieuwe versies wilt zien. De controle gebeurt vanuit je browser bij de openbare GitHub-API (GitHub ziet dan je IP-adres en welke openbare repository wordt opgevraagd). Resultaten worden 6 uur onthouden.' }),
+  return h('div', {}, banner(), h('h1', { text: 'Volgen' }), h('p', { class: 'lead', text: 'Projecten waarvan je nieuwe versies wilt zien. De controle gebeurt vanuit je browser bij de openbare GitHub-API (GitHub ziet dan je IP-adres en welke openbare repository wordt opgevraagd). Veiligheidsmeldingen worden automatisch opgehaald zodra je Vandaag of Volgen opent; versies met de knop. Resultaten worden 6 uur onthouden.' }),
     h('form', { class: 'row', on: { submit: (e) => { e.preventDefault(); add(); } } }, input, h('button', { class: 'btn', text: 'Volgen', attrs: { type: 'submit' } })),
+    h('p', { class: 'hint', text: 'Voor veiligheidsmeldingen bijvoorbeeld: home-assistant/core, caddyserver/caddy of nodejs/node.' }),
     st.follows.length === 0 ? h('p', { class: 'empty', text: 'Je volgt nog geen projecten.' }) : h('ul', { class: 'follows' }, ...st.follows.map((r) => { const res = results.find((x) => x.repo === r); return h('li', {}, link(r, `https://github.com/${r}`), res ? (res.error ? h('span', { class: 'neg', text: ` ${res.error}` }) : res.none ? h('span', { class: 'hint', text: ' geen release gevonden' }) : h('span', {}, ' · ', link(`${res.tag}`, res.url), ` (${age(res.published_at)})`)) : null, ' ', h('button', { class: 'linkbtn', text: 'Stop', attrs: { type: 'button', 'aria-label': `Stop met volgen: ${r}` }, on: { click: () => { store.update((s) => { s.follows = s.follows.filter((x) => x !== r); }); ui.releases = null; } } })); })),
     st.follows.length ? h('button', { class: 'btn', text: ui.releaseBusy ? 'Bezig…' : 'Controleer nieuwe versies', attrs: { type: 'button', disabled: ui.releaseBusy }, on: { click: async () => { ui.releaseBusy = true; render(); try { ui.releases = await checkReleases(store.get().follows); } catch { ui.releases = store.get().follows.map((repo) => ({ repo, error: 'Controle mislukt.' })); } finally { ui.releaseBusy = false; render(); } } } }) : null,
-    h('p', { class: 'hint', text: 'Daarnaast meldt de dagelijkse verzameling zelf nieuwe versies van een vaste, openbare lijst projecten (zie Vandaag).' }));
+    h('p', { class: 'hint', text: 'Daarnaast meldt de dagelijkse verzameling zelf nieuwe versies van een vaste, openbare lijst projecten (zie Vandaag).' }), advisorySection());
 }
 
 function viewInstellingen() {
@@ -467,6 +514,7 @@ function restoreFocus(sig) {
 }
 function render() {
   renderNav(); renderTopLink();
+  if (route() === 'vandaag' || route() === 'volgen') loadAdvisories();
   const sig = focusSignature();
   const view = $('view');
   const scroll = window.scrollY;

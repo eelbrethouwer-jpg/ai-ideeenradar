@@ -267,6 +267,26 @@ await run('Prompts: tekst wordt lokaal gemaakt en gekopieerd; conceptissue is ee
   await context.close();
 });
 
+await run('Veiligheidsmeldingen: bron, getroffen versies en "controleer je versie"; eigen versie blijft lokaal (390 px)', async () => {
+  const { page, context, problems } = await open({ width: 390, height: 844 });
+  const requested = [];
+  await page.route('https://api.github.com/**', (r) => { requested.push(r.request().url()); return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify([{ ghsa_id: 'GHSA-test-test-test', html_url: 'https://github.com/test/onderdeel/security/advisories/GHSA-test-test-test', summary: 'TEST-lek in onderdeel', severity: 'high', state: 'published', published_at: new Date().toISOString(), vulnerabilities: [{ package: { name: 'test-pakket' }, vulnerable_version_range: '< 7.7.7', patched_versions: '7.7.7' }] }]) }); });
+  await go(page, 'volgen');
+  await page.fill('#volg-repo', 'test/onderdeel'); await page.getByRole('button', { name: 'Volgen', exact: true }).click();
+  const card = page.locator('.advisory');
+  await card.getByRole('link', { name: 'TEST-lek in onderdeel' }).waitFor();
+  assert.match(await card.innerText(), /Bron: GitHub-advisory van test\/onderdeel[\s\S]*test-pakket < 7\.7\.7[\s\S]*Controleer je versie/);
+  await page.getByLabel('Jouw versie van test/onderdeel').fill('7.0.1'); await page.getByLabel('Jouw versie van test/onderdeel').press('Tab');
+  await page.getByText('Jouw versie valt binnen de getroffen versies.').waitFor();
+  assert.ok(await noHScroll(page), 'geen horizontaal scrollen');
+  await go(page, 'vandaag');
+  assert.match(await page.locator('section[aria-label="Veiligheidsmeldingen"]').innerText(), /TEST-lek in onderdeel/);
+  assert.ok(requested.length >= 1 && requested.every((u) => !u.includes('7.0.1')), 'eigen versie wordt niet verstuurd');
+  assert.deepEqual(await page.evaluate(() => window.__csp), []);
+  assert.deepEqual(problems.filter((p) => !p.startsWith('extern verzoek: https://api.github.com/')), []);
+  await context.close();
+});
+
 await run('Volgen: repository toevoegen en verwijderen; controle gebruikt alleen de GitHub-API (nep-antwoord) met melding bij fouten', async () => {
   const { page, context } = await open({ width: 1280, height: 800 });
   await page.route('https://api.github.com/**', (r) => (r.request().url().includes('/bad/') ? r.fulfill({ status: 403, body: '{}' }) : r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ tag_name: 'v9.9', published_at: new Date().toISOString(), html_url: 'https://github.com/ok/repo/releases/tag/v9.9' }) })));
