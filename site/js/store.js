@@ -43,6 +43,9 @@ export function safeHomeHubUrl(value) {
 
 const cleanCategories = (v) => (Array.isArray(v) ? v : []).filter((c) => CATEGORY_ID.test(String(c))).slice(0, 8);
 
+/** Laatste keer dat de historie 'gerealiseerd' noemt, of ''. */
+const lastRealised = (history) => [...(Array.isArray(history) ? history : [])].reverse().find((h) => h?.status === 'gerealiseerd')?.at ?? '';
+
 /** Zet één backlog-item om in een geldig item (onbekende velden vervallen). */
 function cleanIdea(b) {
   const snap = isObj(b.snapshot) ? b.snapshot : {};
@@ -58,6 +61,8 @@ function cleanIdea(b) {
     projects: (Array.isArray(b.projects) ? b.projects : []).map((t) => text(t, 40)).filter(Boolean).slice(0, 8),
     history: (Array.isArray(b.history) ? b.history : []).filter(isObj).slice(-50).map((h) => ({ at: text(h.at, 30), status: STATUSES.includes(h.status) ? h.status : null, rating: Math.round(num(h.rating, 0, 5, 0)), note: text(h.note, 200) })),
     snapshot: { title: text(snap.title, 140), url: /^https:\/\/[^\s<>"']{1,492}$/.test(snap.url || '') ? snap.url : '', summary: text(snap.summary, 320), kind: text(snap.kind, 20), categories: cleanCategories(snap.categories) },
+    // Apart bewaard, want de historie wordt ingekort; oudere gegevens: uit de historie vóór het inkorten.
+    builtAt: text(b.builtAt, 30) || text(lastRealised(b.history), 30),
     usage: isObj(b.usage) && USAGE.includes(b.usage.value) ? { value: b.usage.value, at: text(b.usage.at, 30) } : null,
     compare: b.compare === true,
     analysis: text(b.analysis, MAX_NOTE),
@@ -183,13 +188,14 @@ export function addOwnIdea(state, { title, summary = '', url = '', project = '' 
 export function setStatus(state, item, status, now) {
   const b = state.backlog[item.id] ?? { status: 'nieuw', favorite: false, priority: 0, rating: 0, notes: '', reason: '', reviewAt: '', tags: [], projects: [], history: [], snapshot: {}, compare: false };
   if (b.status !== status) b.history = [...(b.history ?? []), { at: now, status, rating: b.rating, note: '' }];
+  if (status === 'gerealiseerd' && b.status !== status) b.builtAt = now;
   b.status = status;
   b.snapshot = { title: item.title, url: item.url, summary: item.summary, kind: item.kind, categories: cleanCategories(item.categories ?? b.snapshot?.categories) };
   state.backlog[item.id] = b;
 }
 
 /** Moment waarop het idee (voor het laatst) op Gerealiseerd is gezet, of '' als dat niet bekend is. */
-export const builtAt = (idea) => [...(idea.history ?? [])].reverse().find((h) => h.status === 'gerealiseerd')?.at ?? '';
+export const builtAt = (idea) => idea.builtAt || lastRealised(idea.history);
 
 /** Vraag om een oordeel: gebouwd, minstens 30 dagen geleden en nog niet beantwoord. */
 export function usageDue(idea, now) {

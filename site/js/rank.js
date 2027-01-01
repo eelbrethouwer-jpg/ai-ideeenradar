@@ -9,14 +9,15 @@ export const hasWord = (text, word) => new RegExp(`(?<![a-z0-9])${word.replace(/
 
 /** Leert gewichten per categorie en bron uit de feedback: gemiddelde met demping, begrensd op ±12 punten. */
 export function learnedWeights(feedback) {
-  const acc = { category: {}, source: {} };
+  // Zonder prototype: een categorie of bron als `__proto__` uit een import mag nooit Object.prototype raken.
+  const acc = { category: Object.create(null), source: Object.create(null) };
   for (const f of Object.values(feedback)) {
     const v = FEEDBACK_VALUE[f.value] ?? 0;
     if (v === 0) continue;
     for (const c of f.categories ?? []) { const a = (acc.category[c] ??= { sum: 0, n: 0 }); a.sum += v; a.n += 1; }
     if (f.source) { const a = (acc.source[f.source] ??= { sum: 0, n: 0 }); a.sum += v; a.n += 1; }
   }
-  const out = { category: {}, source: {} };
+  const out = { category: Object.create(null), source: Object.create(null) };
   for (const kind of ['category', 'source']) {
     for (const [k, a] of Object.entries(acc[kind])) out[kind][k] = { points: Math.max(-12, Math.min(12, Math.round((8 * a.sum) / (a.n + 3) * 10) / 10)), n: a.n };
   }
@@ -27,13 +28,15 @@ const USAGE_VALUE = { ja: 1, soms: 0.5, nee: -1 };
 
 /** Leert per categorie uit "Gebruik je het echt?" op gebouwde ideeën; weegt zwaarder dan een mening over een vondst, begrensd op ±12. */
 export function usageWeights(backlog) {
-  const acc = {};
+  const acc = Object.create(null);
   for (const b of Object.values(backlog)) {
     const v = USAGE_VALUE[b.usage?.value];
     if (v === undefined) continue;
     for (const c of b.snapshot?.categories ?? []) { const a = (acc[c] ??= { sum: 0, n: 0 }); a.sum += v; a.n += 1; }
   }
-  return Object.fromEntries(Object.entries(acc).map(([k, a]) => [k, { points: Math.max(-12, Math.min(12, Math.round((12 * a.sum) / (a.n + 2) * 10) / 10)), n: a.n }]));
+  const out = Object.create(null);
+  for (const [k, a] of Object.entries(acc)) out[k] = { points: Math.max(-12, Math.min(12, Math.round((12 * a.sum) / (a.n + 2) * 10) / 10)), n: a.n };
+  return out;
 }
 
 /**

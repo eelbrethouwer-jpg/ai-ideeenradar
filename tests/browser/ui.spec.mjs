@@ -457,7 +457,7 @@ await run('Was het de moeite waard: een maand na het bouwen één vraag; het ant
   await first.locator('select[aria-label="Status in je backlog"]').selectOption('gerealiseerd');
   const section = page.locator('section[aria-label="Was het de moeite waard?"]');
   assert.equal(await section.count(), 0, 'net gebouwd: nog geen vraag');
-  await page.evaluate(() => { const k = 'ideeenradar.personal.v1'; const s = JSON.parse(localStorage.getItem(k)); for (const b of Object.values(s.backlog)) for (const x of b.history) x.at = '2020-01-01T00:00:00Z'; localStorage.setItem(k, JSON.stringify(s)); });
+  await page.evaluate(() => { const k = 'ideeenradar.personal.v1'; const s = JSON.parse(localStorage.getItem(k)); for (const b of Object.values(s.backlog)) { b.builtAt = '2020-01-01T00:00:00Z'; for (const x of b.history) x.at = b.builtAt; } localStorage.setItem(k, JSON.stringify(s)); });
   await page.reload(); await page.waitForSelector('#view .card');
   assert.equal(await section.locator('.card').count(), 1);
   assert.ok(await noHScroll(page), 'geen horizontaal scrollen');
