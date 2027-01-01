@@ -320,6 +320,24 @@ test('afbeeldingen bij een eigen idee: alleen geldige data-adressen, begrensd, e
   assert.deepEqual(back.state.backlog[id].images, [img, img, img]);
 });
 
+test('afbeeldingen blijven bewaard bij verwijderen en terugzetten; definitief wissen maakt weer ruimte', async () => {
+  const { addOwnIdea, deleteIdea, restoreIdea } = await import('../../site/js/store.js');
+  const img = 'data:image/jpeg;base64,' + 'TEST'.repeat(70_000);
+  const store = createStore(mem());
+  const ids = [];
+  store.update((s) => { for (const [n, images] of [[1, [img, img, img]], [2, [img, img, img]], [3, [img, img]]]) ids.push(addOwnIdea(s, { title: 'TEST ruimte ' + n, images }, NOW).id); });
+  const extra = () => addOwnIdea(structuredClone(store.get()), { title: 'TEST extra', images: [img] }, NOW);
+  assert.equal(extra().ok, false, 'de ruimte is vol');
+  store.update((s) => { deleteIdea(s, ids[0], '', NOW); });
+  assert.deepEqual(store.get().deleted[ids[0]].images, [img, img, img]);
+  assert.equal(extra().ok, false, 'verwijderde afbeeldingen tellen nog mee');
+  store.update((s) => { restoreIdea(s, ids[0], NOW); });
+  assert.deepEqual(store.get().backlog[ids[0]].images, [img, img, img]);
+  store.update((s) => { deleteIdea(s, ids[0], '', NOW); });
+  store.update((s) => { delete s.deleted[ids[0]]; });  // zoals 'Ja, definitief wissen' in de interface
+  assert.equal(extra().ok, true);
+});
+
 test('tryUpdate: past niets aan als de browser niet kan opslaan', () => {
   const storage = { getItem: () => null, setItem: () => { throw new Error('test: vol'); } };
   const store = createStore(storage);
