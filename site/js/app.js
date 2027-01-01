@@ -1,15 +1,16 @@
 import { h, link } from './dom.js';
-import { createStore, parseImport, setStatus, STATUSES, STATUS_LABELS, FEEDBACK, FEEDBACK_LABELS, safeHomeHubUrl, addOwnIdea, deleteIdea, restoreIdea, routeStep } from './store.js';
+import { createStore, parseImport, setStatus, STATUSES, STATUS_LABELS, FEEDBACK, FEEDBACK_LABELS, safeHomeHubUrl, addOwnIdea, deleteIdea, restoreIdea, routeStep, MAX_IMAGES } from './store.js';
 import { loadData } from './data.js';
 import { rankItems, personalScore, buildBriefing, learnedWeights, itemText, hasWord } from './rank.js';
 import { buildPrompt, PROMPT_KINDS, issueUrl, describeItem } from './prompts.js';
 import { formatDate, formatDateTime, age, KIND_LABELS, num } from './format.js';
 import { checkReleases } from './releases.js';
 import { assess, ASSESS_NOTE } from './assess.js';
+import { shrinkImage } from './images.js';
 
 const store = createStore();
 const ROUTES = [['vandaag', 'Vandaag'], ['ontdekken', 'Ontdekken'], ['ideeen', 'Mijn ideeën'], ['projecten', 'Projecten'], ['volgen', 'Volgen'], ['instellingen', 'Instellingen']];
-const ui = { query: '', category: 'alle', kind: 'alle', onlyNew: false, sort: 'relevantie', shown: 30, status: 'alle', compare: [], open: new Set(), releases: null, releaseBusy: false, notice: '', confirmDelete: null };
+const ui = { query: '', category: 'alle', kind: 'alle', onlyNew: false, sort: 'relevantie', shown: 30, status: 'alle', compare: [], open: new Set(), releases: null, releaseBusy: false, notice: '', confirmDelete: null, draftImages: [], imageBusy: false };
 let data = { items: [], categories: [], projects: [], sources: [], generatedAt: null, stale: true, state: null, error: null };
 const $ = (id) => document.getElementById(id);
 const nowIso = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
@@ -70,7 +71,7 @@ function prompts(item, { defaultKind = 'haalbaarheid', defaultProject = '' } = {
   const sel = h('select', { attrs: { 'aria-label': 'Doelproject' } }, h('option', { text: '(geen specifiek project)', attrs: { value: '' } }), ...projects.map((p) => h('option', { text: p.label, attrs: { value: p.label, selected: p.label === defaultProject } })));
   const kind = h('select', { attrs: { 'aria-label': 'Soort tekst' } }, ...Object.entries(PROMPT_KINDS).map(([k, l]) => h('option', { text: l, attrs: { value: k, selected: k === defaultKind } })));
   const out = h('textarea', { class: 'prompt', attrs: { readonly: true, rows: 8, 'aria-label': 'Gegenereerde tekst' } });
-  const make = () => { const b = store.get().backlog[item.id] ?? {}; out.value = buildPrompt(kind.value, item, { project: sel.value, notes: b.notes, analysis: b.analysis, buildUrl: b.buildUrl, result: b.result }); };
+  const make = () => { const b = store.get().backlog[item.id] ?? {}; out.value = buildPrompt(kind.value, item, { project: sel.value, notes: b.notes, analysis: b.analysis, buildUrl: b.buildUrl, result: b.result, images: b.images?.length ?? 0 }); };
   const copyBtn = h('button', { class: 'btn', text: 'Kopieer', attrs: { type: 'button' }, on: { click: async () => { make(); try { await navigator.clipboard.writeText(out.value); ui.notice = 'Gekopieerd naar het klembord.'; } catch { out.select(); ui.notice = 'Selecteer de tekst en kopieer die zelf.'; } announce(ui.notice); } } });
   const issueLink = h('a', { class: 'btn', text: 'Concept-issue openen op GitHub', attrs: { href: '#', target: '_blank', rel: 'noopener noreferrer', hidden: true } });
   const repos = { HomeHub: 'eelbrethouwer-jpg/HomeHub', Energiehuis: 'eelbrethouwer-jpg/energiehuis_card', 'BBQ Planner': 'eelbrethouwer-jpg/bbq_planner_card', 'Douglas Designer': 'eelbrethouwer-jpg/Douglas-designer', 'Family Organizer': 'eelbrethouwer-jpg/Familie-Planner', 'AI Ideeënradar': 'eelbrethouwer-jpg/ai-ideeenradar' };
@@ -202,22 +203,59 @@ function compareTable() {
     h('button', { class: 'btn', text: 'Vergelijking sluiten', attrs: { type: 'button' }, on: { click: () => { ui.compare = []; render(); } } }));
 }
 
+/** De gekozen, nog niet vastgelegde afbeeldingen. Staan in ui zodat ze een nieuwe weergave overleven. */
+function paintDraftImages(list = $('eigen-afbeeldingen')) {
+  list?.replaceChildren(...ui.draftImages.map((src, i) => h('li', {}, h('img', { attrs: { src, alt: `Gekozen afbeelding ${i + 1}` } }),
+    h('button', { class: 'linkbtn', text: 'Weghalen', attrs: { type: 'button', 'aria-label': `Afbeelding ${i + 1} weghalen` }, on: { click: () => { ui.draftImages = ui.draftImages.filter((_, n) => n !== i); paintDraftImages(); $('eigen-afbeelding')?.focus(); } } }))));
+}
+
+async function addDraftImages(input) {
+  const files = [...input.files]; input.value = '';
+  if (!files.length || ui.imageBusy) return;
+  const say = (t) => { const m = $('eigen-melding'); if (m) m.textContent = t; if (t) announce(t); };
+  ui.imageBusy = true; say('Afbeelding wordt verkleind…');
+  let unreadable = 0, over = 0;
+  for (const f of files) {
+    if (ui.draftImages.length >= MAX_IMAGES) { over++; continue; }
+    const src = await shrinkImage(f);
+    if (src) { ui.draftImages = [...ui.draftImages, src]; paintDraftImages(); } else unreadable++;
+  }
+  ui.imageBusy = false;
+  say([unreadable ? `${unreadable} bestand(en) niet toegevoegd: geen leesbare afbeelding.` : '', over ? `Maximaal ${MAX_IMAGES} afbeeldingen per idee.` : ''].filter(Boolean).join(' ') || `${ui.draftImages.length} afbeelding(en) gekozen.`);
+}
+
+function ideaImages(id, b) {
+  if (!b.images.length) return null;
+  const name = b.snapshot.title || id;
+  return h('ul', { class: 'images', attrs: { 'aria-label': 'Afbeeldingen' } }, ...b.images.map((src, i) => h('li', {}, h('img', { attrs: { src, alt: `Afbeelding ${i + 1} bij ${name}` } }),
+    h('a', { class: 'linkbtn', text: `Download afbeelding ${i + 1}`, attrs: { href: src, download: `idee-afbeelding-${i + 1}.${src.slice(11, src.indexOf(';')).replace('jpeg', 'jpg')}` } }))));
+}
+
 function ownIdeaForm() {
   const title = h('input', { attrs: { id: 'eigen-titel', type: 'text', maxlength: 140, placeholder: 'Titel van je idee', 'aria-label': 'Titel van je idee', autocomplete: 'off' } });
   const summary = h('textarea', { attrs: { id: 'eigen-omschrijving', rows: 3, maxlength: 320, placeholder: 'Waar gaat het over en wat levert het op? (optioneel)', 'aria-label': 'Omschrijving' } });
   const url = h('input', { attrs: { id: 'eigen-link', type: 'url', placeholder: 'https:// bronlink (optioneel)', 'aria-label': 'Bronlink', autocomplete: 'off' } });
   const project = h('select', { attrs: { id: 'eigen-project', 'aria-label': 'Hoort bij project' } }, h('option', { text: 'Geen project', attrs: { value: '' } }), ...data.projects.map((p) => h('option', { text: p.label, attrs: { value: p.label } })));
   const msg = h('p', { class: 'hint', attrs: { id: 'eigen-melding', role: 'status' } });
+  const picker = h('input', { attrs: { id: 'eigen-afbeelding', type: 'file', accept: 'image/*', multiple: true, 'aria-label': 'Afbeeldingen toevoegen' }, on: { change: (e) => addDraftImages(e.target) } });
+  const previews = h('ul', { class: 'images draft', attrs: { id: 'eigen-afbeeldingen', 'aria-label': 'Gekozen afbeeldingen' } });
+  paintDraftImages(previews);
   const add = h('button', { class: 'btn', text: 'Idee vastleggen', attrs: { type: 'button' }, on: { click: () => {
-    const vals = { title: title.value, summary: summary.value, url: url.value, project: project.value };
+    if (ui.imageBusy) { msg.textContent = 'Even wachten: de afbeelding wordt nog verkleind.'; announce(msg.textContent); return; }
+    const vals = { title: title.value, summary: summary.value, url: url.value, project: project.value, images: ui.draftImages };
     // Eerst op een kopie proberen: een geweigerd idee wijzigt niets, herrendert niet en laat je invoer staan.
     const probe = addOwnIdea(structuredClone(store.get()), vals, nowIso());
     if (!probe.ok) { msg.textContent = probe.reason; announce(probe.reason); return; }
-    store.update((st) => { addOwnIdea(st, vals, nowIso()); });
+    const save = (st) => { addOwnIdea(st, vals, nowIso()); };
+    ui.draftImages = [];
+    if (!vals.images.length) store.update(save);
+    else if (!store.tryUpdate(save)) { ui.draftImages = vals.images; msg.textContent = 'Niet bewaard: de opslag van deze browser is vol of niet beschikbaar. Haal de afbeeldingen weg om het idee zonder vast te leggen.'; announce(msg.textContent); return; }
     announce('Idee vastgelegd in Mijn ideeën');
   } } });
   return h('details', { class: 'actions', attrs: { open: ui.open.has('eigen-idee') }, on: { toggle: (e) => { e.target.open ? ui.open.add('eigen-idee') : ui.open.delete('eigen-idee'); } } },
-    h('summary', { text: '+ Eigen idee vastleggen' }), h('p', { class: 'hint', text: 'Voor een idee dat niet uit de radar komt. Het blijft op dit apparaat; er wordt niets geïnstalleerd of uitgevoerd.' }), title, summary, url, project, add, msg);
+    h('summary', { text: '+ Eigen idee vastleggen' }), h('p', { class: 'hint', text: 'Voor een idee dat niet uit de radar komt. Het blijft op dit apparaat; er wordt niets geïnstalleerd of uitgevoerd.' }), title, summary, url, project,
+    h('p', { class: 'hint', text: `Afbeeldingen (optioneel, maximaal ${MAX_IMAGES}). Ze worden verkleind en blijven op dit apparaat.` }),
+    h('label', { class: 'btn' }, 'Afbeeldingen toevoegen', picker), previews, add, msg);
 }
 
 /** Kiest bij Mijn ideeën weer het filter Alles en zet de focus op die knop (de oude knop verdwijnt). */
@@ -255,7 +293,7 @@ function deletedCard(id, d) {
     : h('button', { class: 'btn danger', text: 'Definitief wissen', attrs: { type: 'button' }, on: { click: () => { ui.confirmDelete = 'wis:' + id; render(); } } });
   return h('article', { class: 'card', data: { id } }, h('h3', {}, d.snapshot.url ? link(d.snapshot.title || id, d.snapshot.url) : h('span', { text: d.snapshot.title || id })), h('p', { class: 'summary', text: d.snapshot.summary }),
     h('p', { class: 'meta', text: `Verwijderd op ${formatDate(d.deletedAt)} · Reden: ${d.deleteReason || 'geen reden opgegeven'}` }),
-    d.notes ? h('p', { class: 'hint', text: 'Notitie: ' + d.notes }) : null, h('div', { class: 'row' }, restore, wipeBtn));
+    d.notes ? h('p', { class: 'hint', text: 'Notitie: ' + d.notes }) : null, ideaImages(id, d), h('div', { class: 'row' }, restore, wipeBtn));
 }
 
 /** Selectie → analyse → bouw → terugkoppeling: wat klaar is, de volgende stap en de velden om de uitkomst vast te leggen. */
@@ -294,7 +332,7 @@ function ideaCard(id, b) {
   const reviewAt = h('input', { attrs: { type: 'date', value: b.reviewAt ?? '', 'aria-label': 'Opnieuw bekijken op' }, on: { change: (e) => store.update((s) => { s.backlog[id].reviewAt = e.target.value; if (e.target.value && s.backlog[id].status !== 'later') { s.backlog[id].history.push({ at: nowIso(), status: 'later', rating: s.backlog[id].rating, note: '' }); s.backlog[id].status = 'later'; } }) } });
   const due = b.reviewAt && b.reviewAt <= nowIso().slice(0, 10) && b.status === 'later';
   const remove = ui.confirmDelete === id ? deletePanel(id) : h('button', { class: 'btn danger', text: 'Verwijderen', attrs: { type: 'button' }, on: { click: () => { ui.confirmDelete = id; render(); const r = document.getElementById('verwijder-reden'); if (r) r.focus(); } } });
-  return h('article', { class: 'card', data: { id } }, h('h3', {}, b.snapshot.url ? link(b.snapshot.title || id, b.snapshot.url) : h('span', { text: b.snapshot.title || id })), h('p', { class: 'summary', text: b.snapshot.summary }),
+  return h('article', { class: 'card', data: { id } }, h('h3', {}, b.snapshot.url ? link(b.snapshot.title || id, b.snapshot.url) : h('span', { text: b.snapshot.title || id })), h('p', { class: 'summary', text: b.snapshot.summary }), ideaImages(id, b),
     h('div', { class: 'row' }, status, pr, rating), reason, h('div', { class: 'row' }, h('label', {}, 'Opnieuw bekijken op ', reviewAt), due ? h('strong', { class: 'hint', text: 'Tijd om te herbeoordelen' }) : null), tags, notes,
     b.history.length ? h('details', {}, h('summary', { text: `Historie (${b.history.length})` }), h('ul', { class: 'plain' }, ...b.history.slice().reverse().map((x) => h('li', { text: `${formatDateTime(x.at)}: ${x.status ? STATUS_LABELS[x.status] : x.note || 'wijziging'}${x.rating ? ` · ${'★'.repeat(x.rating)}` : ''}` })))) : null,
     ideaRoute(id, b, live, item), prompts(item, { defaultKind, defaultProject: b.projects[0] ?? '' }), remove);
