@@ -7,6 +7,8 @@ export const NODE_LIST = 'https://raw.githubusercontent.com/nodejs/security-wg/m
 const NODE_PAGE = 'https://github.com/nodejs/security-wg/tree/main/vuln/core';
 const RECENT_DAYS = 180;
 const NODE_RECENT = 10;
+const MAX_PAGES = 10;
+const RETRY = 5 * 60000;
 
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
@@ -53,7 +55,8 @@ export function inRange(version, range) {
       if (!wildcard && (want.length < 3 || !op)) return null;  // "2.1" of een los versienummer kan van alles betekenen
       return OPS[op ?? '='](compare(wildcard ? have.slice(0, want.length) : have, want));
     });
-    return hits.includes(false) ? false : hits.includes(null) ? null : true;
+    // Eén onbekend woord (bijv. "OR") kan de betekenis omdraaien: dan telt geen enkele vergelijking uit dit deel.
+    return hits.includes(null) ? null : !hits.includes(false);
   });
   return results.includes(true) ? true : results.includes(null) ? null : false;
 }
@@ -70,34 +73,57 @@ export function verdict(advisory, version) {
   return results.includes(true) ? 'geraakt' : results.length && results.every((r) => r === false) ? 'niet' : 'onbekend';
 }
 
-/** Wat getoond wordt: alles wat jouw versie raakt, plus recente meldingen (ook zonder of buiten jouw versie, nooit als "veilig"). */
-export function relevant(advisories, version, now = Date.now()) {
+/** Alle meldingen in twee groepen: 'shown' raakt jouw versie of is recent; 'older' is de rest (nooit als "veilig"). */
+export function split(advisories, version, now = Date.now()) {
   const order = { geraakt: 0, onbekend: 1, niet: 2 };
-  return advisories.map((a, i) => ({ ...a, verdict: verdict(a, version), recent: a.published ? now - Date.parse(a.published) <= RECENT_DAYS * 86400000 : i < NODE_RECENT }))
-    .filter((a) => a.verdict === 'geraakt' || a.recent).sort((a, b) => order[a.verdict] - order[b.verdict]);
+  const all = advisories.map((a, i) => ({ ...a, verdict: verdict(a, version), recent: a.published ? now - Date.parse(a.published) <= RECENT_DAYS * 86400000 : i < NODE_RECENT }))
+    .sort((a, b) => order[a.verdict] - order[b.verdict]);
+  const main = (a) => a.verdict === 'geraakt' || a.recent;
+  return { shown: all.filter(main), older: all.filter((a) => !main(a)) };
 }
+
+export const relevant = (advisories, version, now = Date.now()) => split(advisories, version, now).shown;
+
+/** Wanneer opnieuw controleren: zodra het oudste resultaat 6 uur oud is, of na 5 minuten als iets mislukte. */
+export const nextCheck = (results, now = Date.now()) => (results.some((r) => r.error) ? now + RETRY : Math.min(now, ...results.map((r) => r.at ?? now)) + TTL);
 
 const safeStorage = () => { try { return globalThis.localStorage; } catch { return null; } };
 
-/** Per repository { repo, advisories } of { repo, error }. Alleen gelukte antwoorden worden 6 uur onthouden. */
+const nextPage = (res) => /<(https:\/\/api\.github\.com\/[^<>\s]+)>;\s*rel="next"/.exec(res.headers?.get?.('link') ?? '')?.[1];
+
+/** Haalt alle pagina's van de bron op. Bij een fout blijven de al opgehaalde meldingen behouden. */
+async function fetchAdvisories(repo, fetchFn) {
+  const node = repo.toLowerCase() === 'nodejs/node';
+  const advisories = [];
+  let url = node ? NODE_LIST : `https://api.github.com/repos/${repo}/security-advisories?state=published&sort=published&per_page=100`;
+  try {
+    for (let page = 0; url && page < MAX_PAGES; page++) {
+      const res = await fetchFn(url, node ? { cache: 'no-store' } : { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+      if (!res.ok) return { advisories, error: res.status === 403 || res.status === 429 ? 'Limiet van GitHub bereikt; probeer later opnieuw.' : `De bron meldde ${res.status}.` };
+      const list = node ? parseNode(await res.json()) : parseGitHub(repo, await res.json());
+      if (!list) return { advisories, error: 'Onverwacht antwoord van de bron.' };
+      advisories.push(...list);
+      url = node ? undefined : nextPage(res);
+    }
+  } catch { return { advisories, error: 'Niet bereikbaar.' }; }
+  return { advisories, partial: url ? `Alleen de eerste ${advisories.length} meldingen zijn opgehaald; kijk ook bij de bron.` : '' };
+}
+
+/** Per repository { repo, advisories, at } en bij een fout ook { error }. Alleen volledig gelukte controles worden 6 uur onthouden;
+ *  mislukt een nieuwe controle, dan blijven de eerder opgehaalde meldingen zichtbaar. */
 export async function checkAdvisories(repos, { fetchFn = fetch, storage = safeStorage(), now = Date.now() } = {}) {
   let cache = {};
   try { cache = JSON.parse(storage?.getItem(CACHE_KEY) ?? '{}') ?? {}; } catch { cache = {}; }
   const out = [];
   for (const repo of repos.slice(0, 30)) {
     if (!REPO.test(repo)) continue;
-    const hit = cache[repo];
-    if (hit && now - hit.at < TTL && Array.isArray(hit.advisories)) { out.push({ repo, advisories: hit.advisories }); continue; }
-    const node = repo.toLowerCase() === 'nodejs/node';
-    try {
-      const res = node ? await fetchFn(NODE_LIST, { cache: 'no-store' })
-        : await fetchFn(`https://api.github.com/repos/${repo}/security-advisories?state=published&sort=published&per_page=100`, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
-      if (!res.ok) { out.push({ repo, error: res.status === 403 || res.status === 429 ? 'Limiet van GitHub bereikt; probeer later opnieuw.' : `De bron meldde ${res.status}.` }); continue; }
-      const advisories = node ? parseNode(await res.json()) : parseGitHub(repo, await res.json());
-      if (!advisories) { out.push({ repo, error: 'Onverwacht antwoord van de bron.' }); continue; }
-      cache[repo] = { at: now, advisories };
-      out.push({ repo, advisories });
-    } catch { out.push({ repo, error: 'Niet bereikbaar.' }); }
+    const hit = Array.isArray(cache[repo]?.advisories) ? cache[repo] : null;
+    if (hit && now - hit.at < TTL) { out.push({ repo, ...hit }); continue; }
+    const { advisories, error, partial } = await fetchAdvisories(repo, fetchFn);
+    if (!error) { cache[repo] = { at: now, advisories, partial }; out.push({ repo, ...cache[repo] }); continue; }
+    const seen = new Set(advisories.map((a) => a.id));
+    const known = [...advisories, ...(hit?.advisories ?? []).filter((a) => !seen.has(a.id))];
+    out.push({ repo, error, ...(known.length ? { advisories: known } : {}) });
   }
   try { storage?.setItem(CACHE_KEY, JSON.stringify(cache)); } catch { /* geen opslag */ }
   return out;

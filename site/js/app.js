@@ -5,14 +5,14 @@ import { rankItems, personalScore, buildBriefing, learnedWeights, usageWeights, 
 import { buildPrompt, PROMPT_KINDS, issueUrl, describeItem } from './prompts.js';
 import { formatDate, formatDateTime, age, KIND_LABELS, num } from './format.js';
 import { checkReleases } from './releases.js';
-import { checkAdvisories, relevant } from './advisories.js';
+import { checkAdvisories, split, nextCheck } from './advisories.js';
 import { assess, ASSESS_NOTE } from './assess.js';
 import { shrinkImage } from './images.js';
 
 const store = createStore();
 const ROUTES = [['vandaag', 'Vandaag'], ['ontdekken', 'Ontdekken'], ['ideeen', 'Mijn ideeën'], ['projecten', 'Projecten'], ['volgen', 'Volgen'], ['instellingen', 'Instellingen']];
 const emptyDraft = () => ({ title: '', summary: '', url: '', project: '' });
-const ui = { query: '', category: 'alle', kind: 'alle', onlyNew: false, sort: 'relevantie', shown: 30, status: 'alle', compare: [], open: new Set(), releases: null, releaseBusy: false, advisories: null, advisoryKey: '', repoDraft: '', notice: '', confirmDelete: null, draft: emptyDraft(), draftImages: [], imageQueue: [], imageBusy: false, imageRun: 0 };
+const ui = { query: '', category: 'alle', kind: 'alle', onlyNew: false, sort: 'relevantie', shown: 30, status: 'alle', compare: [], open: new Set(), releases: null, releaseBusy: false, advisories: null, advisoryKey: '', advisoryBusy: false, advisoryDue: 0, versionDrafts: {}, repoDraft: '', notice: '', confirmDelete: null, draft: emptyDraft(), draftImages: [], imageQueue: [], imageBusy: false, imageRun: 0 };
 let data = { items: [], categories: [], projects: [], sources: [], generatedAt: null, stale: true, state: null, error: null };
 const $ = (id) => document.getElementById(id);
 const nowIso = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
@@ -152,15 +152,16 @@ function banner() {
 }
 
 // ---------- veiligheidsmeldingen ----------
-/** Controleert zelf zodra je iets volgt (6 uur onthouden): dit nieuws moet je niet kunnen missen. */
+/** Controleert zelf zodra je iets volgt, opnieuw als de resultaten 6 uur oud zijn en na een fout: dit nieuws moet je niet kunnen missen. */
 function loadAdvisories() {
   const follows = store.get().follows; const key = follows.join(' ');
-  if (key === ui.advisoryKey) return;
-  ui.advisoryKey = key; ui.advisories = null;
-  if (!follows.length) return;
+  if (key !== ui.advisoryKey) Object.assign(ui, { advisoryKey: key, advisories: null, advisoryBusy: false, advisoryDue: 0 });
+  if (!follows.length || ui.advisoryBusy || Date.now() < ui.advisoryDue) return;
+  ui.advisoryBusy = true;
   checkAdvisories(follows).catch(() => follows.map((repo) => ({ repo, error: 'Controle mislukt.' }))).then((result) => {
     if (key !== ui.advisoryKey) return;
-    ui.advisories = result; scheduleRender();
+    Object.assign(ui, { advisories: result, advisoryBusy: false, advisoryDue: nextCheck(result) });
+    scheduleRender();
   });
 }
 
@@ -172,27 +173,31 @@ function advisoryRow(a) {
     h('p', { text: `Getroffen versies: ${affected || 'niet genoemd door de bron'}` }), h('p', {}, h('strong', { class: a.verdict === 'geraakt' ? 'neg' : '', text: VERDICTS[a.verdict] })));
 }
 
-/** Op Vandaag (compact) staan per onderdeel de drie belangrijkste; onder Volgen alles, met een veld voor je eigen versie. */
+/** Op Vandaag (compact) staan per onderdeel de drie belangrijkste; onder Volgen alles (oudere uitklapbaar), met een veld voor je eigen versie. */
 function advisorySection({ compact = false } = {}) {
   const st = store.get();
   if (!st.follows.length) return null;
   const blocks = st.follows.map((repo) => {
     const res = ui.advisories?.find((x) => x.repo === repo);
     const version = st.versions[repo] ?? '';
-    const list = res?.advisories ? relevant(res.advisories, version).filter((a) => !compact || a.verdict !== 'niet') : [];
+    const { shown: main, older } = split(res?.advisories ?? [], version);
+    const list = compact ? main.filter((a) => a.verdict !== 'niet') : main;
     if (compact && !list.length && !res?.error) return null;
-    const field = compact ? null : h('input', { attrs: { type: 'text', value: version, placeholder: 'jouw versie, bijv. 1.2.3', 'aria-label': `Jouw versie van ${repo}`, autocomplete: 'off', maxlength: 30 }, on: { change: (e) => {
+    const field = compact ? null : h('input', { attrs: { type: 'text', value: ui.versionDrafts[repo] ?? version, placeholder: 'jouw versie, bijv. 1.2.3', 'aria-label': `Jouw versie van ${repo}`, autocomplete: 'off', maxlength: 30 }, on: { input: (e) => { ui.versionDrafts[repo] = e.target.value; }, change: (e) => {
+      delete ui.versionDrafts[repo];
       const v = e.target.value.trim();
       if (v && !/^v?\d{1,6}(?:\.\d{1,6}){2,3}$/.test(v)) { announce('Voer een volledige versie in, bijvoorbeeld 1.2.3; niet bewaard.'); return; }
       store.update((s) => { if (v) s.versions[repo] = v; else delete s.versions[repo]; });
     } } });
-    const status = !res ? 'Bezig met controleren…' : res.error ? `Niet gecontroleerd: ${res.error}` : list.length ? '' : 'Geen recente melding bij deze bron. Dat betekent niet dat er geen lek is.';
+    const status = !res ? 'Bezig met controleren…' : res.error ? `${res.advisories ? 'Niet volledig' : 'Niet'} gecontroleerd: ${res.error}` : res.partial ? res.partial : list.length ? '' : 'Geen recente melding bij deze bron. Dat betekent niet dat er geen lek is.';
     const shown = compact ? list.slice(0, 3) : list;
     return h('article', { class: 'card compact advisory', data: { id: 'lek:' + repo } }, h('h3', { text: repo }), field, status ? h('p', { class: 'hint', text: status }) : null,
       shown.length ? h('ul', { class: 'plain' }, ...shown.map(advisoryRow)) : null,
-      list.length > shown.length ? h('p', {}, h('a', { text: `Nog ${list.length - shown.length} onder Volgen`, attrs: { href: '#/volgen' } })) : null);
+      list.length > shown.length ? h('p', {}, h('a', { text: `Nog ${list.length - shown.length} onder Volgen`, attrs: { href: '#/volgen' } })) : null,
+      !compact && older.length ? h('details', { attrs: { open: ui.open.has('lek:' + repo) }, on: { toggle: (e) => { e.target.open ? ui.open.add('lek:' + repo) : ui.open.delete('lek:' + repo); } } },
+        h('summary', { text: `Oudere meldingen (${older.length})` }), h('ul', { class: 'plain' }, ...older.map(advisoryRow))) : null);
   }).filter(Boolean);
-  return section('Veiligheidsmeldingen', blocks, compact ? null : 'Bekende lekken in wat je volgt: wat jouw versie raakt en verder recente meldingen. Je versie wordt alleen in deze browser vergeleken en niet verstuurd.');
+  return section('Veiligheidsmeldingen', blocks, compact ? null : 'Bekende lekken in wat je volgt: wat jouw versie raakt en verder recente meldingen; oudere kun je uitklappen. Je versie wordt alleen in deze browser vergeleken en niet verstuurd.');
 }
 
 function viewVandaag() {
@@ -540,6 +545,8 @@ async function init() {
   try { if (!sessionStorage.getItem('ideeenradar.session')) { sessionStorage.setItem('ideeenradar.session', '1'); store.update((s) => { s.settings.previousVisit = s.settings.lastVisit; s.settings.lastVisit = nowIso(); }); } } catch { /* geen sessieopslag */ }
   window.addEventListener('hashchange', () => { render(); $('view').focus({ preventScroll: true }); $('view').scrollIntoView(); });
   store.subscribe(() => { applyTheme(); scheduleRender(); });
+  // Wie de site open laat staan, krijgt bij terugkomst een nieuwe controle als die aan de beurt is.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && (route() === 'vandaag' || route() === 'volgen')) loadAdvisories(); });
   $('view').replaceChildren(h('p', { class: 'hint', text: 'Laden…', attrs: { role: 'status' } }));
   renderNav();
   data = await loadData();

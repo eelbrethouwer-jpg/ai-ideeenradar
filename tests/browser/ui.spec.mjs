@@ -287,6 +287,26 @@ await run('Veiligheidsmeldingen: bron, getroffen versies en "controleer je versi
   await context.close();
 });
 
+await run('Veiligheidsmeldingen: na zes uur opnieuw gecontroleerd; oudere melding uitklapbaar onder Volgen', async () => {
+  const { page, context } = await open({ width: 390, height: 844 });
+  let calls = 0;
+  await page.clock.install();
+  await page.route('https://api.github.com/**', (r) => { calls++; return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify([{ ghsa_id: 'GHSA-test-oud0-test', html_url: 'https://github.com/test/onderdeel/security/advisories/GHSA-test-oud0-test', summary: 'TEST-oud lek', state: 'published', published_at: '2020-01-01T00:00:00Z', vulnerabilities: [] }]) }); });
+  await go(page, 'volgen');
+  await page.fill('#volg-repo', 'test/onderdeel'); await page.getByRole('button', { name: 'Volgen', exact: true }).click();
+  await page.locator('.advisory summary', { hasText: 'Oudere meldingen (1)' }).click();
+  await page.getByRole('link', { name: 'TEST-oud lek' }).waitFor();
+  assert.match(await page.locator('.advisory').innerText(), /Controleer je versie/);
+  assert.ok(await noHScroll(page), 'geen horizontaal scrollen');
+  await go(page, 'vandaag');
+  assert.equal(calls, 1, 'binnen zes uur geen nieuw verzoek');
+  await page.clock.fastForward('07:00:00');
+  await go(page, 'volgen');
+  await page.waitForTimeout(200);
+  assert.equal(calls, 2, 'verlopen resultaten worden opnieuw opgehaald');
+  await context.close();
+});
+
 await run('Volgen: repository toevoegen en verwijderen; controle gebruikt alleen de GitHub-API (nep-antwoord) met melding bij fouten', async () => {
   const { page, context } = await open({ width: 1280, height: 800 });
   await page.route('https://api.github.com/**', (r) => (r.request().url().includes('/bad/') ? r.fulfill({ status: 403, body: '{}' }) : r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ tag_name: 'v9.9', published_at: new Date().toISOString(), html_url: 'https://github.com/ok/repo/releases/tag/v9.9' }) })));

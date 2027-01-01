@@ -1,7 +1,7 @@
 // Veiligheidsmeldingen: alle gegevens hieronder zijn verzonnen testdata.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkAdvisories, parseGitHub, parseNode, inRange, verdict, relevant, NODE_LIST } from '../../site/js/advisories.js';
+import { checkAdvisories, parseGitHub, parseNode, inRange, verdict, relevant, split, nextCheck, NODE_LIST } from '../../site/js/advisories.js';
 import { normalize, createStore, parseImport } from '../../site/js/store.js';
 
 const NOW = Date.parse('2026-12-01T00:00:00Z');
@@ -67,4 +67,47 @@ test('eigen versies: alleen geldige voor gevolgde onderdelen; oude gegevens, exp
   assert.deepEqual(s.versions, { 'caddyserver/caddy': '2.8.4' });
   const store = createStore(null); store.replace(s);
   assert.deepEqual(parseImport(store.exportJson()).state.versions, s.versions);
+});
+
+test('een niet-herkende combinatie geeft onbekend, nooit "niet getroffen"', () => {
+  assert.equal(inRange('1.5.0', '< 2.0.0 OR >= 3.0.0'), null);
+  assert.equal(inRange('2.5.0', '< 2.0.0 OR >= 3.0.0'), null);
+  assert.equal(inRange('1.5.0', '< 2.0.0 || >= 3.0.0'), true);
+});
+
+test('oudere meldingen blijven bereikbaar met "controleer je versie", ook na de eerste tien van Node', () => {
+  const old = parseGitHub('caddyserver/caddy', [gh({ published_at: '2024-01-01T00:00:00Z' })]);
+  assert.equal(split(old, '', NOW).older[0].verdict, 'onbekend');
+  const many = parseNode(Object.fromEntries(Array.from({ length: 14 }, (_, i) => [i + 1, { ...node[1], cve: [`CVE-TEST-${i + 1}`] }])));
+  const groups = split(many, '', NOW);
+  assert.equal(groups.shown.length, 10);
+  assert.equal(groups.older.length, 4);
+});
+
+const page = (list, link, status = 200) => ({ ok: status === 200, status, headers: { get: () => link ?? null }, json: async () => list });
+const NEXT = 'https://api.github.com/repositories/1/security-advisories?per_page=100&after=test';
+
+test('volgt de paginering: een geraakte melding op de tweede pagina telt mee; een vreemde link wordt niet gevolgd', async () => {
+  const urls = [];
+  const fetchFn = async (url) => { urls.push(url); return url === NEXT ? page([gh({ cve_id: 'CVE-TEST-2', published_at: '2024-01-01T00:00:00Z' })], '<https://evil.example/x>; rel="next"') : page([gh()], `<${NEXT}>; rel="next"`); };
+  const [res] = await checkAdvisories(['caddyserver/caddy'], { fetchFn, storage: null, now: NOW });
+  assert.equal(urls.length, 2);
+  assert.deepEqual(relevant(res.advisories, '2.8.0', NOW).map((a) => a.id), ['GHSA-test-test-test', 'CVE-TEST-2']);
+  const [capped] = await checkAdvisories(['caddyserver/caddy'], { fetchFn: async () => page([gh()], `<${NEXT}>; rel="next"`), storage: null, now: NOW });
+  assert.match(capped.partial, /Alleen de eerste 10 meldingen/);
+});
+
+test('mislukt een latere pagina of nieuwe controle, dan blijven bekende meldingen staan en volgt snel een nieuwe poging', async () => {
+  const mem = new Map();
+  const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  const repos = ['caddyserver/caddy'];
+  const half = await checkAdvisories(repos, { fetchFn: async (url) => (url === NEXT ? page({}, null, 500) : page([gh()], `<${NEXT}>; rel="next"`)), storage, now: NOW });
+  assert.equal(half[0].advisories.length, 1);
+  assert.match(half[0].error, /500/);
+  assert.equal(nextCheck(half, NOW), NOW + 5 * 60000);
+  const good = await checkAdvisories(repos, { fetchFn: async () => page([gh()]), storage, now: NOW });
+  assert.equal(nextCheck(good, NOW + 3600000), NOW + 6 * 3600000, 'zes uur na het ophalen, niet na het lezen van de cache');
+  const [later] = await checkAdvisories(repos, { fetchFn: async () => { throw new Error('test'); }, storage, now: NOW + 7 * 3600000 });
+  assert.equal(later.error, 'Niet bereikbaar.');
+  assert.equal(later.advisories.length, 1);
 });
