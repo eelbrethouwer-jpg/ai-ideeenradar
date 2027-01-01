@@ -301,6 +301,53 @@ test('route van een idee: volgende stap volgt uit status en vastgelegde uitkomst
   assert.doesNotMatch(buildPrompt('issue', own, back), /TEST analyse|Ontdekking: /, 'het openbare concept-issue krijgt geen eigen uitkomsten');
 });
 
+test('afbeeldingen bij een eigen idee: alleen geldige data-adressen, begrensd, en ze overleven export en import', async () => {
+  const { addOwnIdea, MAX_IMAGES, MAX_IMAGE_CHARS } = await import('../../site/js/store.js');
+  const img = 'data:image/jpeg;base64,' + 'TEST'.repeat(70_000);
+  const store = createStore(mem());
+  let id; store.update((s) => { id = addOwnIdea(s, { title: 'TEST met beeld', images: [img, img, img, img, 'data:image/svg+xml;base64,AAAA', 'https://example.com/x.png'] }, NOW).id; });
+  assert.equal(store.get().backlog[id].images.length, MAX_IMAGES);
+  assert.deepEqual(normalize({ backlog: { [id]: { images: ['javascript:alert(1)', 'data:image/svg+xml;base64,AAAA', 'data:image/png;base64,"><x', 'data:image/jpeg;base64,' + 'A'.repeat(MAX_IMAGE_CHARS), 7] } } }).backlog[id].images, []);
+  assert.deepEqual(normalize({ backlog: { [id]: { status: 'bewaard' } } }).backlog[id].images, [], 'oude export blijft geldig');
+  const json = store.exportJson();
+  assert.ok(json.length > 800_000);
+  store.update((s) => { for (const [n, images] of [[2, [img, img, img]], [3, [img, img]]]) assert.equal(addOwnIdea(s, { title: 'TEST beeld ' + n, images }, NOW).ok, true); });
+  const full = addOwnIdea(structuredClone(store.get()), { title: 'TEST te veel', images: [img] }, NOW);
+  assert.equal(full.ok, false); assert.match(full.reason, /geen ruimte/);
+  assert.equal(addOwnIdea(structuredClone(store.get()), { title: 'TEST zonder beeld' }, NOW).ok, true);
+  const back = parseImport(store.exportJson());
+  assert.equal(back.ok, true, 'een volle export is nog te importeren');
+  assert.deepEqual(back.state.backlog[id].images, [img, img, img]);
+});
+
+test('tryUpdate: past niets aan als de browser niet kan opslaan', () => {
+  const storage = { getItem: () => null, setItem: () => { throw new Error('test: vol'); } };
+  const store = createStore(storage);
+  assert.equal(store.tryUpdate((s) => { s.follows = ['test/repo']; }), false);
+  assert.deepEqual(store.get().follows, []);
+  // Zonder opslag (privévenster) is er ook niets bewaard: dan mag de melding niet "vastgelegd" zijn.
+  const none = createStore(null);
+  assert.equal(none.tryUpdate((s) => { s.follows = ['test/repo']; }), false);
+  assert.deepEqual(none.get().follows, []);
+});
+
+test('import: meer afbeeldingen dan de totale grens wordt geweigerd, ook in de prullenbak', () => {
+  const img = 'data:image/jpeg;base64,' + 'TEST'.repeat(70_000);
+  const ideas = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => ['own:test' + i, { status: 'bewaard', snapshot: { title: 'TEST ' + i }, images: [img] }]));
+  const file = (x) => JSON.stringify({ format: 'ideeenradar-persoonlijk', version: 1, ...x });
+  assert.equal(parseImport(file({ backlog: ideas(8) })).ok, true, 'net onder de grens');
+  for (const x of [{ backlog: ideas(9) }, { deleted: ideas(9) }, { backlog: ideas(5), deleted: ideas(4) }]) {
+    const r = parseImport(file(x));
+    assert.equal(r.ok, false); assert.match(r.error, /afbeeldingen/); assert.equal(r.state, undefined);
+  }
+});
+
+test('tekst van een idee met afbeeldingen meldt dat je ze zelf bijvoegt', () => {
+  const own = { id: 'own:test', title: 'TEST', kind: 'eigen', facts: {}, estimates: {}, sources: [], relevant_for: [] };
+  assert.match(buildPrompt('claude', own, { images: 2 }), /horen 2 afbeelding/);
+  assert.doesNotMatch(buildPrompt('claude', own), /afbeelding/i);
+});
+
 test('was het de moeite waard: na 30 dagen één vraag, en het antwoord verschuift de score met uitleg', async () => {
   const { usageDue, setUsage } = await import('../../site/js/store.js');
   const item = items.find((i) => i.categories.length);

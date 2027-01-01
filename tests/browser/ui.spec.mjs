@@ -477,6 +477,91 @@ await run('Route van een idee: analyse vastleggen, bouwen, terugkoppelen; eigen 
   await context.close();
 });
 
+await run('Eigen idee met afbeeldingen: kiezen, weghalen, vastleggen, terugzien na herladen en downloaden', async () => {
+  const { page, context, problems } = await open({ width: 390, height: 844 });
+  await go(page, 'ideeen');
+  await page.locator('summary', { hasText: 'Eigen idee vastleggen' }).click();
+  // Testafbeelding: groter dan de grens van 1280 beeldpunten, zodat het verkleinen zichtbaar is.
+  const png = Buffer.from((await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 2000; c.height = 1000; const x = c.getContext('2d'); x.fillStyle = '#0b6e58'; x.fillRect(0, 0, 2000, 1000); return c.toDataURL('image/png'); })).split(',')[1], 'base64');
+  const file = (name) => ({ name, mimeType: 'image/png', buffer: png });
+  await page.locator('#eigen-afbeelding').setInputFiles([file('test1.png'), { name: 'test-kapot.png', mimeType: 'image/png', buffer: Buffer.from('geen plaatje') }, file('test2.png')]);
+  const draft = page.locator('#eigen-afbeeldingen img');
+  await page.waitForFunction(() => /niet toegevoegd/.test(document.querySelector('#eigen-melding').textContent));
+  assert.equal(await draft.count(), 2);
+  assert.ok(await noHScroll(page), 'geen horizontaal scrollen in het formulier');
+  await page.getByRole('button', { name: 'Afbeelding 2 weghalen' }).click();
+  assert.equal(await draft.count(), 1);
+  await page.fill('#eigen-titel', 'TEST beeldidee');
+  await page.getByRole('button', { name: 'Idee vastleggen' }).click();
+  const card = page.locator('#view .card', { hasText: 'TEST beeldidee' });
+  assert.equal(await card.locator('.images img').count(), 1);
+  assert.equal(await draft.count(), 0, 'formulier is weer leeg');
+  await page.reload(); await page.waitForSelector('#view'); await go(page, 'ideeen');
+  await page.waitForFunction(() => document.querySelector('.card .images img')?.naturalWidth > 0);
+  assert.equal(await card.locator('.images img').evaluate((i) => i.naturalWidth), 1280);
+  const [download] = await Promise.all([page.waitForEvent('download'), card.getByRole('link', { name: 'Download afbeelding 1' }).click()]);
+  assert.equal(download.suggestedFilename(), 'idee-afbeelding-1.jpg');
+  assert.match(await card.locator('textarea.prompt').inputValue(), /horen 1 afbeelding/);
+  assert.ok(await noHScroll(page), 'geen horizontaal scrollen');
+  if (axe) { await page.evaluate(axe); assert.deepEqual(await page.evaluate(async () => (await window.axe.run()).violations.filter((v) => ['serious', 'critical'].includes(v.impact)).map((v) => v.id)), []); }
+  assert.deepEqual(await page.evaluate(() => window.__csp), []); assert.deepEqual(problems, []);
+  await context.close();
+});
+
+// Zet elke verkleining stil tot window.__door(): zo is een trage telefoon na te bootsen.
+const SLOW = () => { const real = window.createImageBitmap.bind(window); let open; const gate = new Promise((ok) => { open = ok; }); window.__door = open; window.__bezig = 0; window.createImageBitmap = async (f) => { window.__bezig++; await gate; return real(f); }; };
+const PNG = { mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') };
+
+await run('Afbeeldingen: een tweede keuze tijdens het verkleinen gaat niet verloren', async () => {
+  const { page, context, problems } = await open({ width: 390, height: 844 }, { init: SLOW });
+  await go(page, 'ideeen');
+  await page.locator('summary', { hasText: 'Eigen idee vastleggen' }).click();
+  await page.locator('#eigen-afbeelding').setInputFiles([{ name: 'test1.png', ...PNG }]);
+  await page.locator('#eigen-afbeelding').setInputFiles([{ name: 'test2.png', ...PNG }]);
+  await page.evaluate(() => window.__door());
+  await page.waitForFunction(() => /2 afbeelding\(en\) gekozen/.test(document.querySelector('#eigen-melding').textContent), null, { timeout: 5000 });
+  assert.equal(await page.locator('#eigen-afbeeldingen img').count(), 2);
+  assert.deepEqual(problems, []);
+  await context.close();
+});
+
+await run('Alles wissen: ook gekozen afbeeldingen zijn weg, en een lopende verkleining zet ze niet terug', async () => {
+  for (const busy of [false, true]) {
+    const { page, context, problems } = await open({ width: 390, height: 844 }, { init: SLOW });
+    page.on('dialog', (d) => d.accept());
+    await go(page, 'ideeen');
+    await page.locator('summary', { hasText: 'Eigen idee vastleggen' }).click();
+    if (!busy) await page.evaluate(() => window.__door());
+    await page.locator('#eigen-afbeelding').setInputFiles([{ name: 'test1.png', ...PNG }]);
+    if (!busy) await page.waitForFunction(() => document.querySelectorAll('#eigen-afbeeldingen img').length === 1);
+    await page.waitForFunction(() => window.__bezig === 1);
+    await go(page, 'instellingen');
+    await page.getByRole('button', { name: /Alles wissen/ }).click();
+    await page.evaluate(() => window.__door()); await page.waitForTimeout(300);
+    await go(page, 'ideeen');
+    assert.equal(await page.locator('#eigen-afbeeldingen img').count(), 0, busy ? 'lopende verkleining' : 'gekozen afbeelding');
+    // Daarna werkt kiezen gewoon weer.
+    await page.locator('#eigen-afbeelding').setInputFiles([{ name: 'test2.png', ...PNG }]);
+    await page.waitForFunction(() => document.querySelectorAll('#eigen-afbeeldingen img').length === 1, null, { timeout: 5000 });
+    assert.deepEqual(problems, []);
+    await context.close();
+  }
+});
+
+await run('Afbeeldingen zonder browseropslag: geen melding dat het idee is vastgelegd, en je invoer blijft staan', async () => {
+  const { page, context } = await open({ width: 390, height: 844 }, { init: () => Object.defineProperty(window, 'localStorage', { get() { throw new Error('test: geen opslag'); } }) });
+  await go(page, 'ideeen');
+  await page.locator('summary', { hasText: 'Eigen idee vastleggen' }).click();
+  await page.locator('#eigen-afbeelding').setInputFiles([{ name: 'test1.png', ...PNG }]);
+  await page.waitForFunction(() => document.querySelectorAll('#eigen-afbeeldingen img').length === 1);
+  await page.fill('#eigen-titel', 'TEST zonder opslag');
+  await page.getByRole('button', { name: 'Idee vastleggen' }).click();
+  assert.match(await page.locator('#eigen-melding').textContent(), /Niet bewaard/);
+  assert.equal(await page.locator('#eigen-titel').inputValue(), 'TEST zonder opslag');
+  assert.equal(await page.locator('#eigen-afbeeldingen img').count(), 1);
+  await context.close();
+});
+
 await run('Was het de moeite waard: een maand na het bouwen één vraag; het antwoord verschijnt in de score-uitleg', async () => {
   const { page, context, problems } = await open({ width: 390, height: 844 });
   const first = page.locator('section[aria-label="Top 5 voor jou"] .card').first();
