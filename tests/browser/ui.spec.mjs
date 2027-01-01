@@ -94,7 +94,7 @@ await run('Ontdekken zonder resultaten: "Filters wissen" zet zoekterm en filters
   const all = (await cardTitles(page)).length;
   const [kind, sort] = [0, 1].map((n) => page.locator('.toolbar select').nth(n));
   const clear = page.getByRole('button', { name: 'Filters wissen' });
-  assert.equal(await clear.count(), 0, 'geen knop zolang er resultaten zijn');
+  assert.equal(await clear.count(), 0, 'geen knop zonder filter of zoekterm');
   const profile = () => page.evaluate(() => localStorage.getItem('ideeenradar.personal.v1'));
   const before = await profile();
   await sort.selectOption('nieuwste');
@@ -115,6 +115,34 @@ await run('Ontdekken zonder resultaten: "Filters wissen" zet zoekterm en filters
   assert.equal(await page.evaluate(() => document.activeElement.id), 'zoek', 'focus in het zoekveld');
   assert.ok(await noHScroll(page), 'geen horizontaal scrollen');
   assert.deepEqual(await page.evaluate(() => window.__csp), []); assert.deepEqual(problems, []);
+  await context.close();
+});
+
+await run('Ontdekken: "Filters wissen" staat er bij elk filter of zoekterm, ook met resultaten, en anders niet', async () => {
+  const { page, context, problems } = await open({ width: 390, height: 844 });
+  await go(page, 'ontdekken');
+  const all = (await cardTitles(page)).length;
+  const clear = page.getByRole('button', { name: 'Filters wissen' });
+  const kind = page.locator('.toolbar select').nth(0);
+  const filters = {
+    zoekterm: () => page.fill('#zoek', 'kamado'),
+    categorie: () => page.getByRole('button', { name: 'BBQ & koken' }).click(),
+    soort: () => kind.selectOption({ index: 1 }),
+    'alleen nieuw': () => page.getByLabel('Alleen nieuw').check(),
+  };
+  for (const [naam, zet] of Object.entries(filters)) {
+    assert.equal(await clear.count(), 0, `${naam}: geen knop vooraf`);
+    await zet();
+    assert.ok((await cardTitles(page)).length > 0, `${naam}: er zijn resultaten`);
+    assert.equal(await clear.count(), 1, `${naam}: precies één knop`);
+    await clear.click();
+    assert.equal((await cardTitles(page)).length, all, `${naam}: alles terug`);
+    assert.equal(await clear.count(), 0, `${naam}: knop weer weg`);
+  }
+  await page.locator('.toolbar select').nth(1).selectOption('nieuwste');
+  await page.fill('#zoek', '   ');
+  assert.equal(await clear.count(), 0, 'sorteren of alleen spaties is geen filter');
+  assert.deepEqual(problems, []);
   await context.close();
 });
 
