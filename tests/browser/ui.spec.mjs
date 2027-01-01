@@ -548,6 +548,42 @@ await run('Alles wissen: ook gekozen afbeeldingen zijn weg, en een lopende verkl
   }
 });
 
+await run('Half ingevuld eigen idee blijft compleet bij wisselen van tabblad; na vastleggen of Alles wissen is alles leeg', async () => {
+  const { page, context, problems } = await open({ width: 390, height: 844 });
+  page.on('dialog', (d) => d.accept());
+  const fields = ['#eigen-titel', '#eigen-omschrijving', '#eigen-link', '#eigen-project'];
+  const values = async () => [...await Promise.all(fields.map((f) => page.locator(f).inputValue())), await page.locator('#eigen-afbeeldingen img').count()];
+  await go(page, 'ideeen');
+  await page.locator('summary', { hasText: 'Eigen idee vastleggen' }).click();
+  const project = await page.locator('#eigen-project option').nth(1).getAttribute('value');
+  const fill = async () => {
+    await page.fill('#eigen-titel', 'TEST half idee');
+    await page.fill('#eigen-omschrijving', 'TEST omschrijving\ntweede regel');
+    await page.fill('#eigen-link', 'https://example.com/test');
+    await page.selectOption('#eigen-project', project);
+    await page.locator('#eigen-afbeelding').setInputFiles([{ name: 'test1.png', ...PNG }]);
+    await page.waitForFunction(() => document.querySelectorAll('#eigen-afbeeldingen img').length === 1);
+  };
+  const full = ['TEST half idee', 'TEST omschrijving\ntweede regel', 'https://example.com/test', project, 1];
+  const empty = ['', '', '', '', 0];
+  await fill();
+  for (const tab of ['vandaag', 'instellingen']) {
+    await go(page, tab);
+    await go(page, 'ideeen');
+    assert.deepEqual(await values(), full, 'na ' + tab);
+  }
+  await page.getByRole('button', { name: 'Idee vastleggen' }).click();
+  await page.waitForFunction(() => document.querySelectorAll('#view .card').length === 1);
+  assert.deepEqual(await values(), empty, 'na vastleggen');
+  await fill();
+  await go(page, 'instellingen');
+  await page.getByRole('button', { name: /Alles wissen/ }).click();
+  await go(page, 'ideeen');
+  assert.deepEqual(await values(), empty, 'na Alles wissen');
+  assert.deepEqual(problems, []);
+  await context.close();
+});
+
 await run('Afbeeldingen zonder browseropslag: geen melding dat het idee is vastgelegd, en je invoer blijft staan', async () => {
   const { page, context } = await open({ width: 390, height: 844 }, { init: () => Object.defineProperty(window, 'localStorage', { get() { throw new Error('test: geen opslag'); } }) });
   await go(page, 'ideeen');

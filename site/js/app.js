@@ -10,7 +10,8 @@ import { shrinkImage } from './images.js';
 
 const store = createStore();
 const ROUTES = [['vandaag', 'Vandaag'], ['ontdekken', 'Ontdekken'], ['ideeen', 'Mijn ideeën'], ['projecten', 'Projecten'], ['volgen', 'Volgen'], ['instellingen', 'Instellingen']];
-const ui = { query: '', category: 'alle', kind: 'alle', onlyNew: false, sort: 'relevantie', shown: 30, status: 'alle', compare: [], open: new Set(), releases: null, releaseBusy: false, notice: '', confirmDelete: null, draftImages: [], imageQueue: [], imageBusy: false, imageRun: 0 };
+const emptyDraft = () => ({ title: '', summary: '', url: '', project: '' });
+const ui = { query: '', category: 'alle', kind: 'alle', onlyNew: false, sort: 'relevantie', shown: 30, status: 'alle', compare: [], open: new Set(), releases: null, releaseBusy: false, notice: '', confirmDelete: null, draft: emptyDraft(), draftImages: [], imageQueue: [], imageBusy: false, imageRun: 0 };
 let data = { items: [], categories: [], projects: [], sources: [], generatedAt: null, stale: true, state: null, error: null };
 const $ = (id) => document.getElementById(id);
 const nowIso = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
@@ -250,8 +251,8 @@ async function addDraftImages(input) {
   say([unreadable ? `${unreadable} bestand(en) niet toegevoegd: geen leesbare afbeelding.` : '', over ? `Maximaal ${MAX_IMAGES} afbeeldingen per idee.` : ''].filter(Boolean).join(' ') || `${ui.draftImages.length} afbeelding(en) gekozen.`);
 }
 
-/** Bij 'Alles wissen': ook de gekozen afbeeldingen weg, en een lopende verkleining mag niets terugzetten. */
-function dropDraftImages() { ui.imageRun++; ui.draftImages = []; ui.imageQueue = []; ui.imageBusy = false; }
+/** Bij 'Alles wissen': het half ingevulde idee en de gekozen afbeeldingen weg, en een lopende verkleining mag niets terugzetten. */
+function dropDraft() { ui.imageRun++; ui.draft = emptyDraft(); ui.draftImages = []; ui.imageQueue = []; ui.imageBusy = false; }
 
 function ideaImages(id, b) {
   if (!b.images.length) return null;
@@ -260,11 +261,13 @@ function ideaImages(id, b) {
     h('a', { class: 'linkbtn', text: `Download afbeelding ${i + 1}`, attrs: { href: src, download: `idee-afbeelding-${i + 1}.${src.slice(11, src.indexOf(';')).replace('jpeg', 'jpg')}` } }))));
 }
 
+/** Het half ingevulde formulier staat, net als de afbeeldingen, alleen in ui: het overleeft een nieuwe weergave, maar niet het sluiten van het venster. */
 function ownIdeaForm() {
-  const title = h('input', { attrs: { id: 'eigen-titel', type: 'text', maxlength: 140, placeholder: 'Titel van je idee', 'aria-label': 'Titel van je idee', autocomplete: 'off' } });
-  const summary = h('textarea', { attrs: { id: 'eigen-omschrijving', rows: 3, maxlength: 320, placeholder: 'Waar gaat het over en wat levert het op? (optioneel)', 'aria-label': 'Omschrijving' } });
-  const url = h('input', { attrs: { id: 'eigen-link', type: 'url', placeholder: 'https:// bronlink (optioneel)', 'aria-label': 'Bronlink', autocomplete: 'off' } });
-  const project = h('select', { attrs: { id: 'eigen-project', 'aria-label': 'Hoort bij project' } }, h('option', { text: 'Geen project', attrs: { value: '' } }), ...data.projects.map((p) => h('option', { text: p.label, attrs: { value: p.label } })));
+  const keep = (field) => { const set = (e) => { ui.draft[field] = e.target.value; }; return { input: set, change: set }; };
+  const title = h('input', { attrs: { id: 'eigen-titel', type: 'text', maxlength: 140, placeholder: 'Titel van je idee', 'aria-label': 'Titel van je idee', autocomplete: 'off', value: ui.draft.title }, on: keep('title') });
+  const summary = h('textarea', { text: ui.draft.summary, attrs: { id: 'eigen-omschrijving', rows: 3, maxlength: 320, placeholder: 'Waar gaat het over en wat levert het op? (optioneel)', 'aria-label': 'Omschrijving' }, on: keep('summary') });
+  const url = h('input', { attrs: { id: 'eigen-link', type: 'url', placeholder: 'https:// bronlink (optioneel)', 'aria-label': 'Bronlink', autocomplete: 'off', value: ui.draft.url }, on: keep('url') });
+  const project = h('select', { attrs: { id: 'eigen-project', 'aria-label': 'Hoort bij project' }, on: keep('project') }, h('option', { text: 'Geen project', attrs: { value: '' } }), ...data.projects.map((p) => h('option', { text: p.label, attrs: { value: p.label, selected: p.label === ui.draft.project } })));
   const msg = h('p', { class: 'hint', attrs: { id: 'eigen-melding', role: 'status' } });
   const picker = h('input', { attrs: { id: 'eigen-afbeelding', type: 'file', accept: 'image/*', multiple: true, 'aria-label': 'Afbeeldingen toevoegen' }, on: { change: (e) => addDraftImages(e.target) } });
   const previews = h('ul', { class: 'images draft', attrs: { id: 'eigen-afbeeldingen', 'aria-label': 'Gekozen afbeeldingen' } });
@@ -276,9 +279,10 @@ function ownIdeaForm() {
     const probe = addOwnIdea(structuredClone(store.get()), vals, nowIso());
     if (!probe.ok) { msg.textContent = probe.reason; announce(probe.reason); return; }
     const save = (st) => { addOwnIdea(st, vals, nowIso()); };
-    ui.draftImages = [];
+    const kept = ui.draft;
+    ui.draft = emptyDraft(); ui.draftImages = [];  // vóór het opslaan, want dat tekent het formulier opnieuw
     if (!vals.images.length) store.update(save);
-    else if (!store.tryUpdate(save)) { ui.draftImages = vals.images; msg.textContent = 'Niet bewaard: de opslag van deze browser is vol of niet beschikbaar. Haal de afbeeldingen weg om het idee zonder vast te leggen.'; announce(msg.textContent); return; }
+    else if (!store.tryUpdate(save)) { ui.draft = kept; ui.draftImages = vals.images; msg.textContent = 'Niet bewaard: de opslag van deze browser is vol of niet beschikbaar. Haal de afbeeldingen weg om het idee zonder vast te leggen.'; announce(msg.textContent); return; }
     announce('Idee vastgelegd in Mijn ideeën');
   } } });
   return h('details', { class: 'actions', attrs: { open: ui.open.has('eigen-idee') }, on: { toggle: (e) => { e.target.open ? ui.open.add('eigen-idee') : ui.open.delete('eigen-idee'); } } },
@@ -406,7 +410,7 @@ function viewInstellingen() {
   const home = h('input', { attrs: { type: 'url', value: st.settings.homehubUrl, placeholder: 'https://… (optioneel)', 'aria-label': 'Adres van HomeHub voor de terugknop' }, on: { change: (e) => { const v = safeHomeHubUrl(e.target.value); store.update((s) => { s.settings.homehubUrl = v; }); renderTopLink(); if (e.target.value && !v) announce('Dit adres is niet toegestaan (alleen http of https zonder inloggegevens).'); } } });
   const file = h('input', { attrs: { type: 'file', accept: 'application/json', 'aria-label': 'Importeer persoonlijke gegevens' }, on: { change: async (e) => { const f = e.target.files?.[0]; if (!f) return; const r = parseImport(await f.text()); if (!r.ok) { announce(r.error); return; } store.replace(r.state); announce('Persoonlijke gegevens geïmporteerd.'); } } });
   const exportBtn = h('button', { class: 'btn', text: 'Exporteer persoonlijke gegevens', attrs: { type: 'button' }, on: { click: () => { const a = h('a', { attrs: { href: URL.createObjectURL(new Blob([store.exportJson()], { type: 'application/json' })), download: `ideeenradar-persoonlijk-${nowIso().slice(0, 10)}.json` } }); a.click(); } } });
-  const reset = h('button', { class: 'btn danger', text: 'Alles wissen (alleen op dit apparaat)', attrs: { type: 'button' }, on: { click: () => { if (!confirm('Alle persoonlijke gegevens op dit apparaat wissen?')) return; dropDraftImages(); store.replace({}); } } });
+  const reset = h('button', { class: 'btn danger', text: 'Alles wissen (alleen op dit apparaat)', attrs: { type: 'button' }, on: { click: () => { if (!confirm('Alle persoonlijke gegevens op dit apparaat wissen?')) return; dropDraft(); store.replace({}); } } });
   const w = learnedWeights(st.feedback);
   const learned = [...Object.entries(usageWeights(st.backlog)).map(([k, v]) => `gebruik van gebouwde ideeën, ${categoryLabel(k)}: ${signed(v.points)} (n=${v.n})`), ...Object.entries(w.category).map(([k, v]) => `${categoryLabel(k)}: ${v.points > 0 ? '+' : ''}${v.points} (n=${v.n})`), ...Object.entries(w.source).map(([k, v]) => `bron ${k}: ${v.points > 0 ? '+' : ''}${v.points} (n=${v.n})`)];
   return h('div', {}, banner(), h('h1', { text: 'Instellingen' }),
