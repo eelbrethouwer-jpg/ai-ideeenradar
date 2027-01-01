@@ -96,6 +96,12 @@ function quickActions(item) {
   return h('div', { class: 'chips quick', attrs: { role: 'group', 'aria-label': 'Snelle acties' } }, save, fav, no);
 }
 
+/** Per projectsuggestie: lijkt dit op een functie die het project al heeft? Alleen een melding; de suggestie blijft zichtbaar. */
+function existingNotes(item) {
+  return item.relevant_for.filter((r) => r.exists?.label && /^https:\/\//.test(r.exists.url ?? '')).map((r) =>
+    h('p', { class: 'exists' }, h('span', { class: 'flag warn', text: 'Bestaat waarschijnlijk al' }), ` in ${projectLabel(r.id)} (schatting): `, link(r.exists.label, r.exists.url)));
+}
+
 function card(r, { compact = false } = {}) {
   const item = r.item; const bl = store.get().backlog[item.id];
   const dates = [`Gepubliceerd ${formatDate(item.published_at)}`, `laatste activiteit ${formatDate(item.updated_at)}`, `ontdekt ${formatDate(item.discovered_at)}`].join(' · ');
@@ -106,6 +112,7 @@ function card(r, { compact = false } = {}) {
       bl ? h('span', { class: 'flag ok', text: STATUS_LABELS[bl.status] }) : null),
     h('h3', {}, link(item.title, item.url)),
     h('p', { class: 'summary', text: item.summary }),
+    ...existingNotes(item),
     h('p', { class: 'meta', text: dates }), scoreBar(r),
     compact ? quickActions(item) : null, compact ? null : analysis(item), compact ? null : actions(item));
 }

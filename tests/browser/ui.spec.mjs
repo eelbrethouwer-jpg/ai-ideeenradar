@@ -449,6 +449,25 @@ await run('Route van een idee: analyse vastleggen, bouwen, terugkoppelen; eigen 
   await context.close();
 });
 
+await run('Projectsuggestie die al bestaat: melding met verwijzing, de suggestie blijft staan', async () => {
+  const items = structuredClone(fixture);
+  const target = items.items.find((i) => i.relevant_for?.length);
+  target.relevant_for[0].exists = { label: 'TEST bestaande functie', url: 'https://example.com/readme#test' };
+  mode.items = items;
+  try {
+    const { page, context, problems } = await open({ width: 390, height: 844 });
+    await go(page, 'projecten');
+    const card = page.locator('#view .card', { has: page.locator('.exists') }).first();
+    assert.match(await card.locator('.exists').innerText(), /Bestaat waarschijnlijk al in .+ \(schatting\): TEST bestaande functie/);
+    assert.equal(await card.getByRole('link', { name: 'TEST bestaande functie' }).getAttribute('href'), 'https://example.com/readme#test');
+    await go(page, 'ontdekken');
+    assert.equal((await cardTitles(page)).length, items.items.length, 'niets verborgen');
+    assert.ok(await noHScroll(page), 'geen horizontaal scrollen');
+    assert.deepEqual(await page.evaluate(() => window.__csp), []); assert.deepEqual(problems, []);
+    await context.close();
+  } finally { mode.items = fixture; }
+});
+
 await browser.close(); server.close();
 console.log(`\n${passed} geslaagd, ${failed} mislukt`);
 process.exit(failed ? 1 : 0);

@@ -36,13 +36,26 @@ def tag_categories(item: dict, categories: list[dict]) -> list[dict]:
     return found
 
 
-def relevant_projects(item: dict, projects: list[dict]) -> list[dict]:
+def existing_feature(text: str, project_id: str, features: list[dict]) -> dict | None:
+    """Bestaat dit waarschijnlijk al? Alleen als álle termen van één groep in de brontekst staan; bij twijfel geen label."""
+    plain = text.replace("-", " ")
+    for feature in features:
+        if feature["project"] == project_id and any(len(_matches(plain, group)) == len(group) for group in feature["match"]):
+            return {"label": feature["label"], "url": feature["url"]}
+    return None
+
+
+def relevant_projects(item: dict, projects: list[dict], features: list[dict] | None = None) -> list[dict]:
     text = f"{item['title']} {item['summary']} {' '.join(item.get('facts', {}).get('topics', []))}"
     out = []
     for project in projects:
         hits = _matches(text, project["keywords"])
         if hits:
-            out.append({"id": project["id"], "evidence": f"trefwoorden in de brontekst: {', '.join(hits[:4])}", "basis": "schatting"})
+            entry = {"id": project["id"], "evidence": f"trefwoorden in de brontekst: {', '.join(hits[:4])}", "basis": "schatting"}
+            exists = existing_feature(text, project["id"], features or [])
+            if exists:
+                entry["exists"] = exists
+            out.append(entry)
     return out
 
 

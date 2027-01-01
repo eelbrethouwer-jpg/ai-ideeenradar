@@ -25,7 +25,7 @@ export function describeItem(item) {
   ].filter(Boolean);
   const estimates = Object.entries(e).map(([k, v]) => `- ${k}: ${v.value} (basis: ${v.basis})`);
   const sources = (item.sources ?? []).map((s) => `- ${s.label}: ${s.url}`);
-  const relevant = (item.relevant_for ?? []).map((r) => `- ${r.id}: ${r.evidence} (${r.basis})`);
+  const relevant = (item.relevant_for ?? []).map((r) => `- ${r.id}: ${r.evidence} (${r.basis})${r.exists ? `; bestaat waarschijnlijk al (schatting): ${r.exists.label} ${r.exists.url}` : ''}`);
   return { facts, estimates, sources, relevant };
 }
 

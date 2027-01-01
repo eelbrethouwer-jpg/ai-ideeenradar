@@ -65,6 +65,7 @@ def run_pipeline(config_dir: Path, state: dict, fetcher: Fetcher, now: str) -> t
     projects = load_json(config_dir / "projects.json", {"projects": []})
     sources = load_json(config_dir / "sources.json", {"sources": []})
     follow = load_json(config_dir / "follow.json", {"repos": []})
+    features = load_json(config_dir / "features.json", {"features": []})
     known: dict[str, dict] = state.get("items", {})
     ctx = {"now": now, "categories": interests["categories"], "state": state, "follow": follow.get("repos", []),
            "tracked": [i["id"].split(":", 1)[1] for i in sorted(known.values(), key=lambda i: -i.get("score", {}).get("total", 0)) if i["id"].startswith("github:")][:20]}
@@ -116,7 +117,7 @@ def run_pipeline(config_dir: Path, state: dict, fetcher: Fetcher, now: str) -> t
         item["category_hints"] = list(dict.fromkeys([*item.get("category_hints", []), *item.get("categories", [])]))
         item["categories"] = [c["id"] for c in found] or item["category_hints"][:1]
         item["estimates"] = scoring.estimates(item, now)
-        item["relevant_for"] = scoring.relevant_projects(item, projects["projects"])
+        item["relevant_for"] = scoring.relevant_projects(item, projects["projects"], features["features"])
         item["score"] = scoring.score(item, found, now)
         item["flags"] = flags(item, now)
         if item["last_seen_at"] >= cutoff_show:
