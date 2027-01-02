@@ -136,22 +136,35 @@ async function fetchAdvisories(repo, fetchFn) {
   return { advisories, partial: url ? `Alleen de eerste ${advisories.length} meldingen zijn opgehaald; kijk ook bij de bron.` : '' };
 }
 
-/** Per repository { repo, advisories, at } en bij een fout ook { error }. Alleen volledig gelukte controles worden 6 uur onthouden;
- *  mislukt een nieuwe controle, dan blijven de eerder opgehaalde meldingen zichtbaar. */
-export async function checkAdvisories(repos, { fetchFn = fetch, storage = safeStorage(), now = Date.now() } = {}) {
-  let cache = {};
-  try { cache = JSON.parse(storage?.getItem(CACHE_KEY) ?? '{}') ?? {}; } catch { cache = {}; }
+const isObj = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+const usable = (e) => isObj(e) && Array.isArray(e.advisories) && e.advisories.every((a) => typeof a?.id === 'string' && Array.isArray(a.affected));
+
+/** Vergeet alle bewaarde meldingen: daaraan is te zien welke onderdelen je volgde. */
+export function clearAdvisories(storage = safeStorage()) { try { storage?.removeItem(CACHE_KEY); } catch { /* geen opslag */ } }
+
+/** Per repository { repo, advisories, at } en bij een fout ook { error }. Alleen een volledig gelukte controle geldt 6 uur; mislukt een
+ *  controle (deels), dan wordt wat bekend is toch bewaard (als verlopen, dus snel een nieuwe poging) en blijft het zichtbaar.
+ *  previous: het vorige resultaat, voor als de browser niets kan opslaan. Bewaard wordt alleen wat je nu volgt, en niets meer zodra
+ *  active() false geeft (alles gewist of de volglijst gewijzigd). */
+export async function checkAdvisories(repos, { fetchFn = fetch, storage = safeStorage(), now = Date.now(), previous = [], active = () => true } = {}) {
+  let stored = null;
+  try { stored = JSON.parse(storage?.getItem(CACHE_KEY) ?? '{}'); } catch { /* onleesbaar: opnieuw ophalen */ }
+  const wanted = repos.filter((repo) => REPO.test(repo)).slice(0, 30);
+  const cache = Object.fromEntries(wanted.filter((repo) => isObj(stored) && usable(stored[repo])).map((repo) => [repo, stored[repo]]));
+  const save = () => { if (active()) try { storage?.setItem(CACHE_KEY, JSON.stringify(cache)); } catch { /* geen opslag */ } };
+  save();
   const out = [];
-  for (const repo of repos.slice(0, 30)) {
-    if (!REPO.test(repo)) continue;
-    const hit = Array.isArray(cache[repo]?.advisories) ? cache[repo] : null;
-    if (hit && now - hit.at < TTL) { out.push({ repo, ...hit }); continue; }
+  for (const repo of wanted) {
+    const known = [previous.find((r) => r.repo === repo), cache[repo]].filter(usable);
+    const fresh = known.find((e) => !e.error && e.at <= now && now - e.at < TTL);
+    if (fresh) { out.push({ ...fresh, repo }); continue; }
+    if (!active()) break;
     const { advisories, error, partial } = await fetchAdvisories(repo, fetchFn);
-    if (!error) { cache[repo] = { at: now, advisories, partial }; out.push({ repo, ...cache[repo] }); continue; }
+    if (!error) { cache[repo] = { at: now, advisories, partial }; out.push({ repo, ...cache[repo] }); save(); continue; }
     const seen = new Set(advisories.map((a) => a.id));
-    const known = [...advisories, ...(hit?.advisories ?? []).filter((a) => !seen.has(a.id))];
-    out.push({ repo, error, ...(known.length ? { advisories: known } : {}) });
+    const all = [...advisories, ...(known[0]?.advisories ?? []).filter((a) => !seen.has(a.id))];
+    if (all.length) { cache[repo] = { at: 0, advisories: all }; save(); }
+    out.push({ repo, error, ...(all.length ? { advisories: all } : {}) });
   }
-  try { storage?.setItem(CACHE_KEY, JSON.stringify(cache)); } catch { /* geen opslag */ }
   return out;
 }

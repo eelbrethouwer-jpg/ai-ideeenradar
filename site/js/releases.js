@@ -14,11 +14,16 @@ export function parseRelease(repo, raw) {
 
 const safeStorage = () => { try { return globalThis.localStorage; } catch { return null; } };  // toegang kan een SecurityError geven
 
-export async function checkReleases(repos, { fetchFn = fetch, storage = safeStorage(), now = Date.now() } = {}) {
+/** Vergeet de bewaarde versies: daaraan is te zien welke onderdelen je volgde. */
+export function clearReleases(storage = safeStorage()) { try { storage?.removeItem(CACHE_KEY); } catch { /* geen opslag */ } }
+
+/** Er wordt niets bewaard zodra active() false geeft (alles is intussen gewist). */
+export async function checkReleases(repos, { fetchFn = fetch, storage = safeStorage(), now = Date.now(), active = () => true } = {}) {
   let cache = {};
   try { cache = JSON.parse(storage?.getItem(CACHE_KEY) ?? '{}') ?? {}; } catch { cache = {}; }
   const out = [];
   for (const repo of repos.slice(0, 30)) {
+    if (!active()) break;
     const hit = cache[repo];
     if (hit && now - hit.at < TTL) { if (hit.release) out.push({ ...hit.release, cached: true }); else out.push({ repo, none: true, cached: true }); continue; }
     try {
@@ -30,6 +35,6 @@ export async function checkReleases(repos, { fetchFn = fetch, storage = safeStor
       out.push(release ?? { repo, none: true });
     } catch { out.push({ repo, error: 'Niet bereikbaar.' }); }
   }
-  try { storage?.setItem(CACHE_KEY, JSON.stringify(cache)); } catch { /* geen opslag */ }
+  if (active()) try { storage?.setItem(CACHE_KEY, JSON.stringify(cache)); } catch { /* geen opslag */ }
   return out;
 }

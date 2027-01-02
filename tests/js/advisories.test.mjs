@@ -1,7 +1,7 @@
 // Veiligheidsmeldingen: alle gegevens hieronder zijn verzonnen testdata.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkAdvisories, parseGitHub, parseNode, inRange, verdict, relevant, split, nextCheck, NODE_LIST } from '../../site/js/advisories.js';
+import { checkAdvisories, clearAdvisories, parseGitHub, parseNode, inRange, verdict, relevant, split, nextCheck, NODE_LIST } from '../../site/js/advisories.js';
 import { normalize, createStore, parseImport } from '../../site/js/store.js';
 
 const NOW = Date.parse('2026-12-01T00:00:00Z');
@@ -110,6 +110,47 @@ test('mislukt een latere pagina of nieuwe controle, dan blijven bekende meldinge
   const [later] = await checkAdvisories(repos, { fetchFn: async () => { throw new Error('test'); }, storage, now: NOW + 7 * 3600000 });
   assert.equal(later.error, 'Niet bereikbaar.');
   assert.equal(later.advisories.length, 1);
+});
+
+test('eerste pagina gelukt, tweede mislukt, daarna alles mislukt: de ontvangen meldingen blijven, met een snelle nieuwe poging', async () => {
+  const repos = ['caddyserver/caddy']; const MIN = 60000;
+  const half = async (url) => (url === NEXT ? page({}, null, 500) : page([gh()], `<${NEXT}>; rel="next"`));
+  const down = async () => { throw new Error('test'); };
+  for (const works of [true, false]) {  // met browseropslag en zonder (dan telt het vorige resultaat op het scherm)
+    const mem = new Map();
+    const storage = works ? { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) } : null;
+    const first = await checkAdvisories(repos, { fetchFn: half, storage, now: NOW });
+    const second = await checkAdvisories(repos, { fetchFn: down, storage, now: NOW + 5 * MIN, previous: works ? [] : first });
+    assert.deepEqual([second[0].error, second[0].advisories?.length], ['Niet bereikbaar.', 1], `opslag: ${works}`);
+    assert.equal(nextCheck(second, NOW), NOW + 5 * MIN);
+    let calls = 0;
+    const third = await checkAdvisories(repos, { fetchFn: async () => { calls++; return page([gh(), gh({ cve_id: 'CVE-TEST-2' })]); }, storage, now: NOW + 10 * MIN, previous: works ? [] : second });
+    assert.deepEqual([calls, third[0].error, third[0].advisories.length], [1, undefined, 2], 'een onvolledig resultaat geldt niet als gecontroleerd');
+    // Na een volledige controle blijft ook een later onvolledig antwoord aangevuld.
+    const fourth = await checkAdvisories(repos, { fetchFn: half, storage, now: NOW + 420 * MIN, previous: works ? [] : third });
+    const fifth = await checkAdvisories(repos, { fetchFn: down, storage, now: NOW + 425 * MIN, previous: works ? [] : fourth });
+    assert.deepEqual([fourth[0].advisories.length, fifth[0].advisories.length], [2, 2]);
+  }
+});
+
+test('bewaard wordt alleen wat je volgt; na wissen of een andere volglijst schrijft een lopende controle niets terug', async () => {
+  const mem = new Map(); const KEY = 'ideeenradar.advisories.v1';
+  const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) };
+  const ok = async () => page([]);
+  await checkAdvisories(['a/een', 'b/twee'], { fetchFn: ok, storage, now: NOW });
+  await checkAdvisories(['b/twee'], { fetchFn: ok, storage, now: NOW });
+  assert.deepEqual(Object.keys(JSON.parse(mem.get(KEY))), ['b/twee']);
+  let active = true; const urls = [];
+  const wiped = async (url) => { urls.push(url); active = false; clearAdvisories(storage); return ok(); };
+  await checkAdvisories(['c/drie', 'd/vier'], { fetchFn: wiped, storage, now: NOW, active: () => active });
+  assert.equal(mem.size, 0);
+  assert.equal(urls.length, 1, 'de rest wordt niet meer opgehaald');
+  // Kapotte opslag of een tijd in de toekomst: gewoon opnieuw ophalen.
+  for (const bad of ['5', '[]', 'x', '{"a/een":{"at":1,"advisories":[null]}}', JSON.stringify({ 'a/een': { at: NOW + 1e12, advisories: [] } })]) {
+    mem.set(KEY, bad); let calls = 0;
+    const [r] = await checkAdvisories(['a/een'], { fetchFn: async () => { calls++; return page([gh({ html_url: 'https://github.com/a/een/security/advisories/GHSA-test-test-test' })]); }, storage, now: NOW });
+    assert.deepEqual([calls, r.advisories.length, r.error], [1, 1, undefined], bad);
+  }
 });
 
 test('ook een bereik na het tiende, of ver achterin een lange tekst, telt mee in het oordeel', () => {

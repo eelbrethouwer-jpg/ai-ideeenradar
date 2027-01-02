@@ -4,15 +4,15 @@ import { loadData } from './data.js';
 import { rankItems, personalScore, buildBriefing, learnedWeights, usageWeights, itemText, hasWord } from './rank.js';
 import { buildPrompt, PROMPT_KINDS, issueUrl, describeItem } from './prompts.js';
 import { formatDate, formatDateTime, age, KIND_LABELS, num } from './format.js';
-import { checkReleases } from './releases.js';
-import { checkAdvisories, split, nextCheck } from './advisories.js';
+import { checkReleases, clearReleases } from './releases.js';
+import { checkAdvisories, clearAdvisories, split, nextCheck } from './advisories.js';
 import { assess, ASSESS_NOTE } from './assess.js';
 import { shrinkImage } from './images.js';
 
 const store = createStore();
 const ROUTES = [['vandaag', 'Vandaag'], ['ontdekken', 'Ontdekken'], ['ideeen', 'Mijn ideeën'], ['projecten', 'Projecten'], ['volgen', 'Volgen'], ['instellingen', 'Instellingen']];
 const emptyDraft = () => ({ title: '', summary: '', url: '', project: '' });
-const ui = { query: '', category: 'alle', kind: 'alle', onlyNew: false, sort: 'relevantie', shown: 30, status: 'alle', compare: [], open: new Set(), releases: null, releaseBusy: false, advisories: null, advisoryKey: '', advisoryBusy: false, advisoryDue: 0, versionDrafts: {}, versionErrors: {}, rendering: false, repoDraft: '', notice: '', confirmDelete: null, draft: emptyDraft(), draftImages: [], imageQueue: [], imageBusy: false, imageRun: 0 };
+const ui = { query: '', category: 'alle', kind: 'alle', onlyNew: false, sort: 'relevantie', shown: 30, status: 'alle', compare: [], open: new Set(), releases: null, releaseBusy: false, advisories: null, advisoryKey: '', advisoryBusy: false, advisoryDue: 0, checkRun: 0, wipeRun: 0, versionDrafts: {}, versionErrors: {}, rendering: false, repoDraft: '', notice: '', confirmDelete: null, draft: emptyDraft(), draftImages: [], imageQueue: [], imageBusy: false, imageRun: 0 };
 let data = { items: [], categories: [], projects: [], sources: [], generatedAt: null, stale: true, state: null, error: null };
 const $ = (id) => document.getElementById(id);
 const nowIso = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
@@ -155,14 +155,30 @@ function banner() {
 /** Controleert zelf zodra je iets volgt, opnieuw als de resultaten 6 uur oud zijn en na een fout: dit nieuws moet je niet kunnen missen. */
 function loadAdvisories() {
   const follows = store.get().follows; const key = follows.join(' ');
-  if (key !== ui.advisoryKey) Object.assign(ui, { advisoryKey: key, advisories: null, advisoryBusy: false, advisoryDue: 0 });
+  if (key !== ui.advisoryKey) {
+    const kept = (o) => Object.fromEntries(Object.entries(o).filter(([repo]) => follows.includes(repo)));
+    // Wat je niet meer volgt wordt vergeten; een lopende controle voor de oude lijst telt niet meer.
+    Object.assign(ui, { advisoryKey: key, advisories: ui.advisories?.filter((r) => follows.includes(r.repo)) ?? null, advisoryBusy: false, advisoryDue: 0, checkRun: ui.checkRun + 1, versionDrafts: kept(ui.versionDrafts), versionErrors: kept(ui.versionErrors) });
+    if (!follows.length) clearAdvisories();
+  }
   if (!follows.length || ui.advisoryBusy || Date.now() < ui.advisoryDue) return;
   ui.advisoryBusy = true;
-  checkAdvisories(follows).catch(() => follows.map((repo) => ({ repo, error: 'Controle mislukt.' }))).then((result) => {
-    if (key !== ui.advisoryKey) return;
+  const run = ui.checkRun; const active = () => run === ui.checkRun; const previous = ui.advisories ?? [];
+  checkAdvisories(follows, { previous, active }).catch(() => follows.map((repo) => ({ ...previous.find((r) => r.repo === repo), repo, error: 'Controle mislukt.' }))).then((result) => {
+    if (!active()) return;
     Object.assign(ui, { advisories: result, advisoryBusy: false, advisoryDue: nextCheck(result) });
     renderAdvisories();
   });
+}
+
+/** Half ingevulde versies en foutmeldingen daarover horen bij de oude gegevens: weg bij wissen en importeren. */
+function dropVersions() { ui.versionDrafts = {}; ui.versionErrors = {}; }
+
+/** Bij 'Alles wissen': ook wat is opgehaald verraadt wat je volgde. Lopende controles mogen daarna niets terugzetten. */
+function dropChecks() {
+  dropVersions();
+  Object.assign(ui, { checkRun: ui.checkRun + 1, wipeRun: ui.wipeRun + 1, advisories: null, advisoryKey: '', advisoryBusy: false, advisoryDue: 0, releases: null, releaseBusy: false, repoDraft: '' });
+  clearAdvisories(); clearReleases();
 }
 
 /** Vernieuwt na een antwoord alleen het blok met meldingen, en alleen waar het staat: de rest van de pagina kan half ingevulde velden hebben. */
@@ -476,7 +492,7 @@ function viewVolgen() {
     h('form', { class: 'row', on: { submit: (e) => { e.preventDefault(); add(); } } }, input, h('button', { class: 'btn', text: 'Volgen', attrs: { type: 'submit' } })),
     h('p', { class: 'hint', text: 'Voor veiligheidsmeldingen bijvoorbeeld: home-assistant/core, caddyserver/caddy of nodejs/node.' }),
     st.follows.length === 0 ? h('p', { class: 'empty', text: 'Je volgt nog geen projecten.' }) : h('ul', { class: 'follows' }, ...st.follows.map((r) => { const res = results.find((x) => x.repo === r); return h('li', {}, link(r, `https://github.com/${r}`), res ? (res.error ? h('span', { class: 'neg', text: ` ${res.error}` }) : res.none ? h('span', { class: 'hint', text: ' geen release gevonden' }) : h('span', {}, ' · ', link(`${res.tag}`, res.url), ` (${age(res.published_at)})`)) : null, ' ', h('button', { class: 'linkbtn', text: 'Stop', attrs: { type: 'button', 'aria-label': `Stop met volgen: ${r}` }, on: { click: () => { store.update((s) => { s.follows = s.follows.filter((x) => x !== r); }); ui.releases = null; } } })); })),
-    st.follows.length ? h('button', { class: 'btn', text: ui.releaseBusy ? 'Bezig…' : 'Controleer nieuwe versies', attrs: { type: 'button', disabled: ui.releaseBusy }, on: { click: async () => { ui.releaseBusy = true; render(); try { ui.releases = await checkReleases(store.get().follows); } catch { ui.releases = store.get().follows.map((repo) => ({ repo, error: 'Controle mislukt.' })); } finally { ui.releaseBusy = false; if (route() === 'volgen') render(); } } } }) : null,
+    st.follows.length ? h('button', { class: 'btn', text: ui.releaseBusy ? 'Bezig…' : 'Controleer nieuwe versies', attrs: { type: 'button', disabled: ui.releaseBusy }, on: { click: async () => { const run = ui.wipeRun; const active = () => run === ui.wipeRun; ui.releaseBusy = true; render(); const found = await checkReleases(store.get().follows, { active }).catch(() => store.get().follows.map((repo) => ({ repo, error: 'Controle mislukt.' }))); if (!active()) return; ui.releases = found; ui.releaseBusy = false; if (route() === 'volgen') render(); } } }) : null,
     h('p', { class: 'hint', text: 'Daarnaast meldt de dagelijkse verzameling zelf nieuwe versies van een vaste, openbare lijst projecten (zie Vandaag).' }), advisorySlot());
 }
 
@@ -497,9 +513,9 @@ function viewInstellingen() {
   const blocked = h('input', { attrs: { type: 'text', value: st.profile.blocked.join(', '), placeholder: 'bijv. crypto, nft', 'aria-label': 'Geblokkeerde trefwoorden' }, on: { change: (e) => store.update((s) => { s.profile.blocked = e.target.value.split(','); }) } });
   const theme = h('select', { attrs: { 'aria-label': 'Thema' }, on: { change: (e) => { store.update((s) => { s.settings.theme = e.target.value; }); applyTheme(); } } }, ...[['auto', 'Automatisch'], ['light', 'Licht'], ['dark', 'Donker']].map(([v, l]) => h('option', { text: l, attrs: { value: v, selected: st.settings.theme === v } })));
   const home = h('input', { attrs: { type: 'url', value: st.settings.homehubUrl, placeholder: 'https://… (optioneel)', 'aria-label': 'Adres van HomeHub voor de terugknop' }, on: { change: (e) => { const v = safeHomeHubUrl(e.target.value); store.update((s) => { s.settings.homehubUrl = v; }); renderTopLink(); if (e.target.value && !v) announce('Dit adres is niet toegestaan (alleen http of https zonder inloggegevens).'); } } });
-  const file = h('input', { attrs: { type: 'file', accept: 'application/json', 'aria-label': 'Importeer persoonlijke gegevens' }, on: { change: async (e) => { const f = e.target.files?.[0]; if (!f) return; const r = parseImport(await f.text()); if (!r.ok) { announce(r.error); return; } store.replace(r.state); announce('Persoonlijke gegevens geïmporteerd.'); } } });
+  const file = h('input', { attrs: { type: 'file', accept: 'application/json', 'aria-label': 'Importeer persoonlijke gegevens' }, on: { change: async (e) => { const f = e.target.files?.[0]; if (!f) return; const r = parseImport(await f.text()); if (!r.ok) { announce(r.error); return; } dropVersions(); store.replace(r.state); announce('Persoonlijke gegevens geïmporteerd.'); } } });
   const exportBtn = h('button', { class: 'btn', text: 'Exporteer persoonlijke gegevens', attrs: { type: 'button' }, on: { click: () => { const a = h('a', { attrs: { href: URL.createObjectURL(new Blob([store.exportJson()], { type: 'application/json' })), download: `ideeenradar-persoonlijk-${nowIso().slice(0, 10)}.json` } }); a.click(); } } });
-  const reset = h('button', { class: 'btn danger', text: 'Alles wissen (alleen op dit apparaat)', attrs: { type: 'button' }, on: { click: () => { if (!confirm('Alle persoonlijke gegevens op dit apparaat wissen?')) return; dropDraft(); store.replace({}); } } });
+  const reset = h('button', { class: 'btn danger', text: 'Alles wissen (alleen op dit apparaat)', attrs: { type: 'button' }, on: { click: () => { if (!confirm('Alle persoonlijke gegevens op dit apparaat wissen?')) return; dropDraft(); dropChecks(); store.replace({}); announce('Alle persoonlijke gegevens op dit apparaat zijn gewist.'); } } });
   const w = learnedWeights(st.feedback);
   const learned = [...Object.entries(usageWeights(st.backlog)).map(([k, v]) => `gebruik van gebouwde ideeën, ${categoryLabel(k)}: ${signed(v.points)} (n=${v.n})`), ...Object.entries(w.category).map(([k, v]) => `${categoryLabel(k)}: ${v.points > 0 ? '+' : ''}${v.points} (n=${v.n})`), ...Object.entries(w.source).map(([k, v]) => `bron ${k}: ${v.points > 0 ? '+' : ''}${v.points} (n=${v.n})`)];
   return h('div', {}, banner(), h('h1', { text: 'Instellingen' }),
