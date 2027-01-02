@@ -267,6 +267,162 @@ await run('Prompts: tekst wordt lokaal gemaakt en gekopieerd; conceptissue is ee
   await context.close();
 });
 
+await run('Veiligheidsmeldingen: bron, getroffen versies en "controleer je versie"; eigen versie blijft lokaal (390 px)', async () => {
+  const { page, context, problems } = await open({ width: 390, height: 844 });
+  const requested = [];
+  await page.route('https://api.github.com/**', (r) => { requested.push(r.request().url()); return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify([{ ghsa_id: 'GHSA-test-test-test', html_url: 'https://github.com/test/onderdeel/security/advisories/GHSA-test-test-test', summary: 'TEST-lek in onderdeel', severity: 'high', state: 'published', published_at: new Date().toISOString(), vulnerabilities: [{ package: { name: 'test-pakket' }, vulnerable_version_range: '< 7.7.7', patched_versions: '7.7.7' }] }]) }); });
+  await go(page, 'volgen');
+  await page.fill('#volg-repo', 'test/onderdeel'); await page.getByRole('button', { name: 'Volgen', exact: true }).click();
+  const card = page.locator('.advisory');
+  await card.getByRole('link', { name: 'TEST-lek in onderdeel' }).waitFor();
+  assert.match(await card.innerText(), /Bron: GitHub-advisory van test\/onderdeel[\s\S]*test-pakket < 7\.7\.7[\s\S]*Controleer je versie/);
+  await page.getByLabel('Jouw versie van test/onderdeel').fill('7.0.1'); await page.getByLabel('Jouw versie van test/onderdeel').press('Tab');
+  await page.getByText('Jouw versie valt binnen de getroffen versies.').waitFor();
+  // Tijdens het typen hoort er geen oordeel over de oude versie te staan.
+  const field = page.getByLabel('Jouw versie van test/onderdeel');
+  await field.fill('8.0.0');
+  assert.doesNotMatch(await card.innerText(), /Jouw versie valt|Controleer je versie/);
+  assert.match(await card.innerText(), /Het oordeel volgt zodra/);
+  await field.press('Enter');
+  await page.getByText('Jouw versie valt buiten het genoemde bereik').waitFor();
+  assert.doesNotMatch(await card.innerText(), /Het oordeel volgt zodra/);
+  await field.fill('7.0.1'); await field.press('Tab');
+  await page.getByText('Jouw versie valt binnen de getroffen versies.').waitFor();
+  await page.getByLabel('Jouw versie van test/onderdeel').fill('9.9'); await page.getByLabel('Jouw versie van test/onderdeel').press('Tab');
+  await card.getByText('"9.9" is niet bewaard').waitFor();
+  assert.equal(await page.getByLabel('Jouw versie van test/onderdeel').inputValue(), '7.0.1', 'het veld toont weer de bewaarde versie');
+  assert.ok(await noHScroll(page), 'geen horizontaal scrollen');
+  await go(page, 'vandaag');
+  assert.match(await page.locator('section[aria-label="Veiligheidsmeldingen"]').innerText(), /TEST-lek in onderdeel/);
+  assert.ok(requested.length >= 1 && requested.every((u) => !u.includes('7.0.1')), 'eigen versie wordt niet verstuurd');
+  assert.deepEqual(await page.evaluate(() => window.__csp), []);
+  assert.deepEqual(problems.filter((p) => !p.startsWith('extern verzoek: https://api.github.com/')), []);
+  await context.close();
+});
+
+await run('Veiligheidsmeldingen: komt het antwoord binnen terwijl je typt, dan blijft je invoer staan en volgt het oordeel pas na Enter', async () => {
+  const { page, context } = await open({ width: 390, height: 844 });
+  let release; const held = new Promise((ok) => { release = ok; });
+  await page.route('https://api.github.com/**', async (r) => { await held; return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify([{ ghsa_id: 'GHSA-test-laat-test', html_url: 'https://github.com/test/onderdeel/security/advisories/GHSA-test-laat-test', summary: 'TEST-laat lek', state: 'published', published_at: new Date().toISOString(), vulnerabilities: [{ vulnerable_version_range: '>= 1.0.0, < 1.5.0, >= 2.0.0, < 2.3.0' }] }]) }); });
+  await go(page, 'volgen');
+  await page.fill('#volg-repo', 'test/onderdeel'); await page.getByRole('button', { name: 'Volgen', exact: true }).click();
+  const card = page.locator('.advisory'); const field = page.getByLabel('Jouw versie van test/onderdeel');
+  await field.pressSequentially('2.1.0');
+  release();
+  await card.getByRole('link', { name: 'TEST-laat lek' }).waitFor();
+  assert.equal(await field.inputValue(), '2.1.0');
+  assert.match(await card.innerText(), /Het oordeel volgt zodra/);
+  assert.doesNotMatch(await card.innerText(), /Jouw versie valt|Controleer je versie/);
+  await field.press('Enter');
+  await card.getByText('Jouw versie valt binnen de getroffen versies.').waitFor();
+  await field.fill('1.7.0'); await field.press('Tab');
+  await card.getByText('Jouw versie valt buiten het genoemde bereik').waitFor();
+  await context.close();
+});
+
+await run('Een laat antwoord wist niets wat je op een ander tabblad of in een keuzelijst op Vandaag invult; ook niet bij de controle op nieuwe versies', async () => {
+  const { page, context } = await open({ width: 390, height: 844 });
+  const held = [];
+  await page.route('https://api.github.com/**', async (r) => {
+    await new Promise((ok) => { held.push(ok); });
+    const advisories = r.request().url().includes('security-advisories');
+    return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(advisories ? [{ ghsa_id: 'GHSA-test-laat-test', html_url: 'https://github.com/test/onderdeel/security/advisories/GHSA-test-laat-test', summary: 'TEST-laat lek', state: 'published', published_at: new Date().toISOString(), vulnerabilities: [] }] : { tag_name: 'v9.9', published_at: new Date().toISOString(), html_url: 'https://github.com/test/onderdeel/releases/tag/v9.9' }) });
+  });
+  const answer = async () => { const done = page.waitForResponse('https://api.github.com/**'); while (!held.length) await page.waitForTimeout(20); held.shift()(); await done; await page.waitForTimeout(100); };
+  await go(page, 'volgen');
+  await page.fill('#volg-repo', 'test/onderdeel'); await page.getByRole('button', { name: 'Volgen', exact: true }).click();
+  await page.getByRole('button', { name: 'Controleer nieuwe versies' }).click();
+  await go(page, 'instellingen');
+  const name = page.getByLabel('Naam nieuwe categorie'); const words = page.getByLabel('Trefwoorden nieuwe categorie');
+  await name.fill('Tuin'); await words.fill('gras, heg');
+  await answer(); await answer();  // veiligheidsmeldingen en nieuwe versies
+  assert.deepEqual([await name.inputValue(), await words.inputValue()], ['Tuin', 'gras, heg'], 'ingevulde tekst onder Instellingen blijft staan');
+  assert.ok(await words.evaluate((el) => el === document.activeElement), 'de focus blijft in het veld');
+  await go(page, 'volgen');
+  await page.locator('.advisory').getByRole('link', { name: 'TEST-laat lek' }).waitFor();
+  await page.locator('.follows a:has-text("v9.9")').waitFor();
+  // Op Vandaag zelf: alleen het blok met meldingen wordt vervangen.
+  await page.evaluate(() => localStorage.removeItem('ideeenradar.advisories.v1'));
+  await go(page, 'vandaag'); await page.reload();
+  const view = page.locator('#view'); await view.getByRole('heading', { name: 'Top 5 voor jou' }).waitFor();
+  const mark = () => view.locator('section[aria-label="Top 5 voor jou"]').evaluate((el) => { const was = el.dataset.zelfde; el.dataset.zelfde = '1'; return was; });
+  await mark(); await answer();
+  await view.getByRole('link', { name: 'TEST-laat lek' }).waitFor();
+  assert.equal(await mark(), '1', 'de rest van Vandaag is niet opnieuw opgebouwd');
+  await context.close();
+});
+
+await run('Veiligheidsmeldingen: na zes uur opnieuw gecontroleerd; oudere melding uitklapbaar onder Volgen', async () => {
+  const { page, context } = await open({ width: 390, height: 844 });
+  let calls = 0;
+  await page.clock.install();
+  await page.route('https://api.github.com/**', (r) => { calls++; return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify([{ ghsa_id: 'GHSA-test-oud0-test', html_url: 'https://github.com/test/onderdeel/security/advisories/GHSA-test-oud0-test', summary: 'TEST-oud lek', state: 'published', published_at: '2020-01-01T00:00:00Z', vulnerabilities: [] }]) }); });
+  await go(page, 'volgen');
+  await page.fill('#volg-repo', 'test/onderdeel'); await page.getByRole('button', { name: 'Volgen', exact: true }).click();
+  await page.locator('.advisory summary', { hasText: 'Oudere meldingen (1)' }).click();
+  await page.getByRole('link', { name: 'TEST-oud lek' }).waitFor();
+  assert.match(await page.locator('.advisory').innerText(), /Controleer je versie/);
+  assert.ok(await noHScroll(page), 'geen horizontaal scrollen');
+  await go(page, 'vandaag');
+  assert.equal(calls, 1, 'binnen zes uur geen nieuw verzoek');
+  await page.clock.fastForward('07:00:00');
+  await go(page, 'volgen');
+  await page.waitForTimeout(200);
+  assert.equal(calls, 2, 'verlopen resultaten worden opnieuw opgehaald');
+  await context.close();
+});
+
+await run('Veiligheidsmeldingen: twee mislukte controles na elkaar wissen niets; Alles wissen en stoppen laten niets achter, ook niet van een lopende controle', async () => {
+  const { page, context } = await open({ width: 390, height: 844 });
+  page.on('dialog', (d) => d.accept());
+  await page.clock.install();
+  const cors = { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'Link' };
+  const NEXT = 'https://api.github.com/repositories/1/security-advisories?after=test';
+  let down = false; let hold = null; let asked = 0;
+  await page.route('https://api.github.com/**', async (r) => {
+    const url = r.request().url(); asked++;
+    if (hold) await hold;
+    if (!url.includes('security-advisories')) return r.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ tag_name: 'v9.9', published_at: new Date().toISOString(), html_url: 'https://github.com/test/onderdeel/releases/tag/v9.9' }) });
+    if (down || url === NEXT) return r.fulfill({ status: 500, headers: cors, body: '{}' });
+    return r.fulfill({ status: 200, contentType: 'application/json', headers: { ...cors, Link: `<${NEXT}>; rel="next"` }, body: JSON.stringify([{ ghsa_id: 'GHSA-test-half-test', html_url: 'https://github.com/test/onderdeel/security/advisories/GHSA-test-half-test', summary: 'TEST-half lek', state: 'published', published_at: new Date().toISOString(), vulnerabilities: [] }]) });
+  });
+  const follow = async () => { await page.fill('#volg-repo', 'test/onderdeel'); await page.getByRole('button', { name: 'Volgen', exact: true }).click(); };
+  const left = () => page.evaluate(() => Object.entries(localStorage).filter(([k, v]) => /advisories|releases/.test(k) || v.includes('test/onderdeel')).map(([k]) => k));
+  const leak = page.locator('.advisory').getByRole('link', { name: 'TEST-half lek' });
+  const field = page.getByLabel('Jouw versie van test/onderdeel');
+  await go(page, 'volgen'); await follow(); await leak.waitFor();
+  down = true;
+  await page.clock.fastForward('06:00'); await go(page, 'vandaag'); await page.waitForTimeout(200);
+  assert.equal(asked, 3, 'na vijf minuten een nieuwe poging');
+  assert.ok(await leak.isVisible(), 'de melding blijft staan na de tweede fout');
+  await page.reload(); await leak.waitFor();
+  // Een afgekeurde versie, en twee lopende controles op het moment van wissen.
+  await go(page, 'volgen');
+  await field.fill('2.8.4'); await field.press('Enter'); await field.fill('2.9'); await field.press('Enter');
+  await page.getByText('Het oordeel geldt voor je bewaarde versie 2.8.4.').first().waitFor();
+  down = false;
+  let release; hold = new Promise((ok) => { release = ok; });
+  await page.clock.fastForward('06:00'); await go(page, 'vandaag'); await go(page, 'volgen');
+  await page.getByRole('button', { name: 'Controleer nieuwe versies' }).click();
+  await go(page, 'instellingen');
+  await page.getByRole('button', { name: /Alles wissen/ }).click();
+  assert.deepEqual(await left(), [], 'direct na wissen');
+  release(); hold = null; await page.waitForTimeout(300);
+  assert.deepEqual(await left(), [], 'na het late antwoord');
+  await go(page, 'volgen');
+  await follow(); await leak.waitFor();
+  assert.equal(await field.inputValue(), '');
+  assert.doesNotMatch(await page.locator('body').innerText(), /2\.8\.4|2\.9/, 'geen oude versie of foutmelding');
+  assert.ok(await page.getByRole('button', { name: 'Controleer nieuwe versies' }).isEnabled());
+  // Stoppen met volgen vergeet ook de meldingen en de foutmelding.
+  await field.fill('2.9'); await field.press('Enter'); await page.locator('.advisory').getByText('is niet bewaard').waitFor();
+  await page.getByRole('button', { name: 'Stop met volgen: test/onderdeel' }).click();
+  assert.equal(await page.evaluate(() => localStorage.getItem('ideeenradar.advisories.v1')), null);
+  await follow(); await leak.waitFor();
+  assert.equal(await page.locator('.advisory').getByText('is niet bewaard').count(), 0);
+  await context.close();
+});
+
 await run('Volgen: repository toevoegen en verwijderen; controle gebruikt alleen de GitHub-API (nep-antwoord) met melding bij fouten', async () => {
   const { page, context } = await open({ width: 1280, height: 800 });
   await page.route('https://api.github.com/**', (r) => (r.request().url().includes('/bad/') ? r.fulfill({ status: 403, body: '{}' }) : r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ tag_name: 'v9.9', published_at: new Date().toISOString(), html_url: 'https://github.com/ok/repo/releases/tag/v9.9' }) })));

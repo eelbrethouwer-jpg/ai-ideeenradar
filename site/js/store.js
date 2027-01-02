@@ -30,6 +30,7 @@ export const emptyState = () => ({
   backlog: {},
   deleted: {},
   follows: [],
+  versions: {},
   topSeen: {},
   settings: { theme: 'auto', homehubUrl: '', lastVisit: null, previousVisit: null },
 });
@@ -125,6 +126,12 @@ export function normalize(raw) {
     }
   }
   if (Array.isArray(raw.follows)) s.follows = [...new Set(raw.follows.filter((r) => typeof r === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,59}\/(?!\.\.?$)[A-Za-z0-9_.-]{1,100}$/.test(r)).map((r) => r.toLowerCase()))].slice(0, 30);
+  // Eigen versies van gevolgde onderdelen (voor de veiligheidsmeldingen); blijven in deze browser.
+  if (isObj(raw.versions)) {
+    for (const [repo, v] of Object.entries(raw.versions)) {
+      if (s.follows.includes(repo) && typeof v === 'string' && /^v?\d{1,6}(?:\.\d{1,6}){2,3}$/.test(v.trim())) s.versions[repo] = v.trim();
+    }
+  }
   const st = isObj(raw.settings) ? raw.settings : {};
   s.settings = { theme: ['auto', 'light', 'dark'].includes(st.theme) ? st.theme : 'auto', homehubUrl: safeHomeHubUrl(st.homehubUrl), lastVisit: text(st.lastVisit, 30) || null, previousVisit: text(st.previousVisit, 30) || null };
   return s;
