@@ -278,6 +278,9 @@ await run('Veiligheidsmeldingen: bron, getroffen versies en "controleer je versi
   assert.match(await card.innerText(), /Bron: GitHub-advisory van test\/onderdeel[\s\S]*test-pakket < 7\.7\.7[\s\S]*Controleer je versie/);
   await page.getByLabel('Jouw versie van test/onderdeel').fill('7.0.1'); await page.getByLabel('Jouw versie van test/onderdeel').press('Tab');
   await page.getByText('Jouw versie valt binnen de getroffen versies.').waitFor();
+  await page.getByLabel('Jouw versie van test/onderdeel').fill('9.9'); await page.getByLabel('Jouw versie van test/onderdeel').press('Tab');
+  await card.getByText('"9.9" is niet bewaard').waitFor();
+  assert.equal(await page.getByLabel('Jouw versie van test/onderdeel').inputValue(), '7.0.1', 'het veld toont weer de bewaarde versie');
   assert.ok(await noHScroll(page), 'geen horizontaal scrollen');
   await go(page, 'vandaag');
   assert.match(await page.locator('section[aria-label="Veiligheidsmeldingen"]').innerText(), /TEST-lek in onderdeel/);

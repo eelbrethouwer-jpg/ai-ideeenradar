@@ -111,3 +111,16 @@ test('mislukt een latere pagina of nieuwe controle, dan blijven bekende meldinge
   assert.equal(later.error, 'Niet bereikbaar.');
   assert.equal(later.advisories.length, 1);
 });
+
+test('ook een bereik na het tiende, of ver achterin een lange tekst, telt mee in het oordeel', () => {
+  const other = { package: { name: 'test/anders' }, vulnerable_version_range: '< 1.0.0' };
+  const many = [...Array(10).fill(other), { package: { name: 'test/caddy' }, vulnerable_version_range: '>= 2.0.0, < 2.9.0' }];
+  const [a] = parseGitHub('caddyserver/caddy', [gh({ vulnerabilities: many })]);
+  assert.equal(a.affected.length, 11);
+  assert.equal(verdict(a, '2.8.0'), 'geraakt');
+  const long = [...Array(30).fill('< 1.0.0'), '>= 2.0.0, < 2.9.0'].join(' || ');
+  const [b] = parseGitHub('caddyserver/caddy', [gh({ vulnerabilities: [{ vulnerable_version_range: long }] })]);
+  assert.equal(verdict(b, '2.8.0'), 'geraakt');
+  const [n] = parseNode({ 1: { vulnerable: long, patched: '^2.9.0' } });
+  assert.equal(verdict(n, '2.8.0'), 'geraakt');
+});

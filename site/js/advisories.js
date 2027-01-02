@@ -11,6 +11,8 @@ const MAX_PAGES = 10;
 const RETRY = 5 * 60000;
 
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+// Bereiken en opgeloste versies worden nooit ingekort of afgekapt: een weggevallen bereik kan ten onrechte 'niet geraakt' opleveren.
+const full = (v) => str(v, Infinity);
 
 /** GitHub-antwoord naar meldingen; null als het antwoord geen lijst is. Ingetrokken en niet-gepubliceerde meldingen vallen weg. */
 export function parseGitHub(repo, raw) {
@@ -19,7 +21,7 @@ export function parseGitHub(repo, raw) {
   return raw.flatMap((a) => {
     const url = str(a?.html_url, 300); const id = str(a?.cve_id, 40) || str(a?.ghsa_id, 40);
     if (!id || a.withdrawn_at || (a.state && a.state !== 'published') || !url.toLowerCase().startsWith(prefix)) return [];
-    const affected = (Array.isArray(a.vulnerabilities) ? a.vulnerabilities : []).slice(0, 10).map((v) => ({ pkg: str(v?.package?.name, 100), range: str(v?.vulnerable_version_range, 200), patched: str(v?.patched_versions, 200) }));
+    const affected = (Array.isArray(a.vulnerabilities) ? a.vulnerabilities : []).map((v) => ({ pkg: str(v?.package?.name, 100), range: full(v?.vulnerable_version_range), patched: full(v?.patched_versions) }));
     return [{ id, title: str(a.summary, 200) || id, severity: str(a.severity, 20), url, source: `GitHub-advisory van ${repo}`, published: str(a.published_at, 30), affected }];
   });
 }
@@ -32,7 +34,7 @@ export function parseNode(raw) {
     // Oudere meldingen missen soms een CVE of https-link; die vallen niet weg, maar verwijzen dan naar de lijst zelf.
     const id = str(Array.isArray(v.cve) ? v.cve[0] : '', 40) || `Node-melding ${number}`;
     const ref = str(v.ref, 300); const url = /^https:\/\/[^\s<>"']+$/.test(ref) ? ref : NODE_PAGE;
-    return [{ id, title: str(v.description, 200) || id, severity: str(v.severity, 20), url, source: 'Node.js security-wg', published: '', affected: [{ pkg: 'Node.js', range: str(v.vulnerable, 200), patched: str(v.patched, 200) }] }];
+    return [{ id, title: str(v.description, 200) || id, severity: str(v.severity, 20), url, source: 'Node.js security-wg', published: '', affected: [{ pkg: 'Node.js', range: full(v.vulnerable), patched: full(v.patched) }] }];
   });
 }
 

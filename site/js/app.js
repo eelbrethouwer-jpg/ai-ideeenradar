@@ -12,7 +12,7 @@ import { shrinkImage } from './images.js';
 const store = createStore();
 const ROUTES = [['vandaag', 'Vandaag'], ['ontdekken', 'Ontdekken'], ['ideeen', 'Mijn ideeën'], ['projecten', 'Projecten'], ['volgen', 'Volgen'], ['instellingen', 'Instellingen']];
 const emptyDraft = () => ({ title: '', summary: '', url: '', project: '' });
-const ui = { query: '', category: 'alle', kind: 'alle', onlyNew: false, sort: 'relevantie', shown: 30, status: 'alle', compare: [], open: new Set(), releases: null, releaseBusy: false, advisories: null, advisoryKey: '', advisoryBusy: false, advisoryDue: 0, versionDrafts: {}, repoDraft: '', notice: '', confirmDelete: null, draft: emptyDraft(), draftImages: [], imageQueue: [], imageBusy: false, imageRun: 0 };
+const ui = { query: '', category: 'alle', kind: 'alle', onlyNew: false, sort: 'relevantie', shown: 30, status: 'alle', compare: [], open: new Set(), releases: null, releaseBusy: false, advisories: null, advisoryKey: '', advisoryBusy: false, advisoryDue: 0, versionDrafts: {}, versionErrors: {}, repoDraft: '', notice: '', confirmDelete: null, draft: emptyDraft(), draftImages: [], imageQueue: [], imageBusy: false, imageRun: 0 };
 let data = { items: [], categories: [], projects: [], sources: [], generatedAt: null, stale: true, state: null, error: null };
 const $ = (id) => document.getElementById(id);
 const nowIso = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
@@ -186,12 +186,18 @@ function advisorySection({ compact = false } = {}) {
     const field = compact ? null : h('input', { attrs: { type: 'text', value: ui.versionDrafts[repo] ?? version, placeholder: 'jouw versie, bijv. 1.2.3', 'aria-label': `Jouw versie van ${repo}`, autocomplete: 'off', maxlength: 30 }, on: { input: (e) => { ui.versionDrafts[repo] = e.target.value; }, change: (e) => {
       delete ui.versionDrafts[repo];
       const v = e.target.value.trim();
-      if (v && !/^v?\d{1,6}(?:\.\d{1,6}){2,3}$/.test(v)) { announce('Voer een volledige versie in, bijvoorbeeld 1.2.3; niet bewaard.'); return; }
+      if (v && !/^v?\d{1,6}(?:\.\d{1,6}){2,3}$/.test(v)) {
+        // Meteen terug naar wat bewaard is, zodat het oordeel nooit bij een andere invoer lijkt te horen; de fout blijft zichtbaar.
+        e.target.value = version;
+        ui.versionErrors[repo] = `"${v}" is niet bewaard: voer een volledige versie in, bijvoorbeeld 1.2.3. ${version ? `Het oordeel geldt voor je bewaarde versie ${version}.` : 'Er is nog geen versie bewaard.'}`;
+        announce(ui.versionErrors[repo]); scheduleRender(); return;
+      }
+      delete ui.versionErrors[repo];
       store.update((s) => { if (v) s.versions[repo] = v; else delete s.versions[repo]; });
     } } });
     const status = !res ? 'Bezig met controleren…' : res.error ? `${res.advisories ? 'Niet volledig' : 'Niet'} gecontroleerd: ${res.error}` : res.partial ? res.partial : list.length ? '' : 'Geen recente melding bij deze bron. Dat betekent niet dat er geen lek is.';
     const shown = compact ? list.slice(0, 3) : list;
-    return h('article', { class: 'card compact advisory', data: { id: 'lek:' + repo } }, h('h3', { text: repo }), field, status ? h('p', { class: 'hint', text: status }) : null,
+    return h('article', { class: 'card compact advisory', data: { id: 'lek:' + repo } }, h('h3', { text: repo }), field, !compact && ui.versionErrors[repo] ? h('p', { class: 'neg', text: ui.versionErrors[repo] }) : null, status ? h('p', { class: 'hint', text: status }) : null,
       shown.length ? h('ul', { class: 'plain' }, ...shown.map(advisoryRow)) : null,
       list.length > shown.length ? h('p', {}, h('a', { text: `Nog ${list.length - shown.length} onder Volgen`, attrs: { href: '#/volgen' } })) : null,
       !compact && older.length ? h('details', { attrs: { open: ui.open.has('lek:' + repo) }, on: { toggle: (e) => { e.target.open ? ui.open.add('lek:' + repo) : ui.open.delete('lek:' + repo); } } },
