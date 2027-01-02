@@ -278,6 +278,16 @@ await run('Veiligheidsmeldingen: bron, getroffen versies en "controleer je versi
   assert.match(await card.innerText(), /Bron: GitHub-advisory van test\/onderdeel[\s\S]*test-pakket < 7\.7\.7[\s\S]*Controleer je versie/);
   await page.getByLabel('Jouw versie van test/onderdeel').fill('7.0.1'); await page.getByLabel('Jouw versie van test/onderdeel').press('Tab');
   await page.getByText('Jouw versie valt binnen de getroffen versies.').waitFor();
+  // Tijdens het typen hoort er geen oordeel over de oude versie te staan.
+  const field = page.getByLabel('Jouw versie van test/onderdeel');
+  await field.fill('8.0.0');
+  assert.doesNotMatch(await card.innerText(), /Jouw versie valt|Controleer je versie/);
+  assert.match(await card.innerText(), /Het oordeel volgt zodra/);
+  await field.press('Enter');
+  await page.getByText('Jouw versie valt buiten het genoemde bereik').waitFor();
+  assert.doesNotMatch(await card.innerText(), /Het oordeel volgt zodra/);
+  await field.fill('7.0.1'); await field.press('Tab');
+  await page.getByText('Jouw versie valt binnen de getroffen versies.').waitFor();
   await page.getByLabel('Jouw versie van test/onderdeel').fill('9.9'); await page.getByLabel('Jouw versie van test/onderdeel').press('Tab');
   await card.getByText('"9.9" is niet bewaard').waitFor();
   assert.equal(await page.getByLabel('Jouw versie van test/onderdeel').inputValue(), '7.0.1', 'het veld toont weer de bewaarde versie');
@@ -287,6 +297,26 @@ await run('Veiligheidsmeldingen: bron, getroffen versies en "controleer je versi
   assert.ok(requested.length >= 1 && requested.every((u) => !u.includes('7.0.1')), 'eigen versie wordt niet verstuurd');
   assert.deepEqual(await page.evaluate(() => window.__csp), []);
   assert.deepEqual(problems.filter((p) => !p.startsWith('extern verzoek: https://api.github.com/')), []);
+  await context.close();
+});
+
+await run('Veiligheidsmeldingen: komt het antwoord binnen terwijl je typt, dan blijft je invoer staan en volgt het oordeel pas na Enter', async () => {
+  const { page, context } = await open({ width: 390, height: 844 });
+  let release; const held = new Promise((ok) => { release = ok; });
+  await page.route('https://api.github.com/**', async (r) => { await held; return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify([{ ghsa_id: 'GHSA-test-laat-test', html_url: 'https://github.com/test/onderdeel/security/advisories/GHSA-test-laat-test', summary: 'TEST-laat lek', state: 'published', published_at: new Date().toISOString(), vulnerabilities: [{ vulnerable_version_range: '>= 1.0.0, < 1.5.0, >= 2.0.0, < 2.3.0' }] }]) }); });
+  await go(page, 'volgen');
+  await page.fill('#volg-repo', 'test/onderdeel'); await page.getByRole('button', { name: 'Volgen', exact: true }).click();
+  const card = page.locator('.advisory'); const field = page.getByLabel('Jouw versie van test/onderdeel');
+  await field.pressSequentially('2.1.0');
+  release();
+  await card.getByRole('link', { name: 'TEST-laat lek' }).waitFor();
+  assert.equal(await field.inputValue(), '2.1.0');
+  assert.match(await card.innerText(), /Het oordeel volgt zodra/);
+  assert.doesNotMatch(await card.innerText(), /Jouw versie valt|Controleer je versie/);
+  await field.press('Enter');
+  await card.getByText('Jouw versie valt binnen de getroffen versies.').waitFor();
+  await field.fill('1.7.0'); await field.press('Tab');
+  await card.getByText('Jouw versie valt buiten het genoemde bereik').waitFor();
   await context.close();
 });
 

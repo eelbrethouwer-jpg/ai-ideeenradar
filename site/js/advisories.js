@@ -42,6 +42,30 @@ const parts = (v) => { const m = /^v?(\d+(?:\.\d+){2,3})$/.exec(String(v).trim()
 const compare = (a, b) => { for (let i = 0; i < Math.max(a.length, b.length); i++) { const d = (a[i] ?? 0) - (b[i] ?? 0); if (d) return Math.sign(d); } return 0; };
 const OPS = { '<': (d) => d < 0, '<=': (d) => d <= 0, '>': (d) => d > 0, '>=': (d) => d >= 0, '=': (d) => d === 0 };
 
+const LAST = Infinity;
+/** Van waar tot waar één voorwaarde loopt; "22.x" loopt tot en met alles binnen 22. Een ontbrekende grens is open. */
+function bounds(op, want, wildcard) {
+  const end = wildcard ? [...want, LAST] : want;
+  if (op === '<' || op === '<=') return { hi: op === '<' ? want : end };
+  if (op === '>' || op === '>=') return { lo: op === '>' ? end : want };
+  return { lo: want, hi: end };
+}
+
+/** Komma's betekenen meestal "en", maar sommige bronnen zetten er ook losse reeksen achter elkaar mee (">= 1.0.0, < 1.5.0, >= 2.0.0, < 2.3.0").
+ *  Alleen als de tekst maar op één manier te lezen is volgt true of false; anders null, zodat er "Controleer je versie" komt te staan. */
+function inCommaList(terms) {
+  if (terms.every((t) => t.hit)) return true;
+  const sets = [];
+  for (const t of terms) {
+    const open = sets.at(-1);
+    if (!t.lo && open && !open.hi) { open.hi = t.hi; open.hit &&= t.hit; } else sets.push({ ...t });
+  }
+  if (sets.length === 2 && !sets[0].lo && !sets[1].hi && compare(sets[1].lo, sets[0].hi) < 0) return false;  // "< 2.9.0, >= 2.0.0": één reeks, andersom geschreven
+  const sorted = [...sets].sort((a, b) => (!a.lo ? -1 : !b.lo ? 1 : compare(a.lo, b.lo)));
+  const clear = sorted.every((s, i) => (!s.lo || !s.hi || compare(s.lo, s.hi) <= 0) && (i === 0 || (s.lo && sorted[i - 1].hi && compare(sorted[i - 1].hi, s.lo) <= 0)));
+  return clear ? sets.some((s) => s.hit) : null;
+}
+
 /** Valt de versie in het bereik? true/false, of null als het bereik niet ondubbelzinnig te lezen is. */
 export function inRange(version, range) {
   const have = parts(version);
@@ -55,10 +79,10 @@ export function inRange(version, range) {
       const [, op, number, wildcard] = m;
       const want = number.split('.').map(Number);
       if (!wildcard && (want.length < 3 || !op)) return null;  // "2.1" of een los versienummer kan van alles betekenen
-      return OPS[op ?? '='](compare(wildcard ? have.slice(0, want.length) : have, want));
+      return { hit: OPS[op ?? '='](compare(wildcard ? have.slice(0, want.length) : have, want)), ...bounds(op, want, wildcard) };
     });
     // Eén onbekend woord (bijv. "OR") kan de betekenis omdraaien: dan telt geen enkele vergelijking uit dit deel.
-    return hits.includes(null) ? null : !hits.includes(false);
+    return hits.includes(null) ? null : inCommaList(hits);
   });
   return results.includes(true) ? true : results.includes(null) ? null : false;
 }
@@ -69,8 +93,9 @@ export function verdict(advisory, version) {
     const hit = inRange(version, a.range);
     if (hit !== true || advisory.source !== 'Node.js security-wg') return hit;
     // Node noemt hele reeksen ("22.x"); binnen die reeks is de opgeloste versie en alles daarna niet meer geraakt.
+    // Bij de oude 0.x-versies is elke 0.10, 0.12 enz. een eigen reeks.
     const have = parts(version);
-    return !a.patched.split('||').some((p) => { const fix = parts(p.trim().replace(/^\^/, '')); return fix && fix[0] === have[0] && compare(have, fix) >= 0; });
+    return !a.patched.split('||').some((p) => { const fix = parts(p.trim().replace(/^\^/, '')); return fix && fix[0] === have[0] && (fix[0] > 0 || fix[1] === have[1]) && compare(have, fix) >= 0; });
   });
   return results.includes(true) ? 'geraakt' : results.length && results.every((r) => r === false) ? 'niet' : 'onbekend';
 }

@@ -12,7 +12,7 @@ import { shrinkImage } from './images.js';
 const store = createStore();
 const ROUTES = [['vandaag', 'Vandaag'], ['ontdekken', 'Ontdekken'], ['ideeen', 'Mijn ideeën'], ['projecten', 'Projecten'], ['volgen', 'Volgen'], ['instellingen', 'Instellingen']];
 const emptyDraft = () => ({ title: '', summary: '', url: '', project: '' });
-const ui = { query: '', category: 'alle', kind: 'alle', onlyNew: false, sort: 'relevantie', shown: 30, status: 'alle', compare: [], open: new Set(), releases: null, releaseBusy: false, advisories: null, advisoryKey: '', advisoryBusy: false, advisoryDue: 0, versionDrafts: {}, versionErrors: {}, repoDraft: '', notice: '', confirmDelete: null, draft: emptyDraft(), draftImages: [], imageQueue: [], imageBusy: false, imageRun: 0 };
+const ui = { query: '', category: 'alle', kind: 'alle', onlyNew: false, sort: 'relevantie', shown: 30, status: 'alle', compare: [], open: new Set(), releases: null, releaseBusy: false, advisories: null, advisoryKey: '', advisoryBusy: false, advisoryDue: 0, versionDrafts: {}, versionErrors: {}, rendering: false, repoDraft: '', notice: '', confirmDelete: null, draft: emptyDraft(), draftImages: [], imageQueue: [], imageBusy: false, imageRun: 0 };
 let data = { items: [], categories: [], projects: [], sources: [], generatedAt: null, stale: true, state: null, error: null };
 const $ = (id) => document.getElementById(id);
 const nowIso = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
@@ -170,7 +170,13 @@ const VERDICTS = { geraakt: 'Jouw versie valt binnen de getroffen versies.', nie
 function advisoryRow(a) {
   const affected = a.affected.filter((x) => x.range).map((x) => `${x.pkg ? x.pkg + ' ' : ''}${x.range}${x.patched ? ` (opgelost in ${x.patched})` : ''}`).join('; ');
   return h('li', {}, link(a.title, a.url), h('p', { class: 'meta', text: `${a.id}${a.severity ? ` · ernst volgens de bron: ${a.severity}` : ''}${a.published ? ` · ${formatDate(a.published)}` : ''} · Bron: ${a.source}` }),
-    h('p', { text: `Getroffen versies: ${affected || 'niet genoemd door de bron'}` }), h('p', {}, h('strong', { class: a.verdict === 'geraakt' ? 'neg' : '', text: VERDICTS[a.verdict] })));
+    h('p', { text: `Getroffen versies: ${affected || 'niet genoemd door de bron'}` }), h('p', { data: { verdict: '' } }, h('strong', { class: a.verdict === 'geraakt' ? 'neg' : '', text: VERDICTS[a.verdict] })));
+}
+
+/** Verbergt het oordeel (en een oude foutmelding) zolang de ingevulde versie nog niet bewaard is. */
+function showPending(card, pending) {
+  for (const el of card.querySelectorAll('[data-verdict]')) el.hidden = pending;
+  for (const el of card.querySelectorAll('[data-pending]')) el.hidden = !pending;
 }
 
 /** Op Vandaag (compact) staan per onderdeel de drie belangrijkste; onder Volgen alles (oudere uitklapbaar), met een veld voor je eigen versie. */
@@ -183,7 +189,10 @@ function advisorySection({ compact = false } = {}) {
     const { shown: main, older } = split(res?.advisories ?? [], version);
     const list = compact ? main.filter((a) => a.verdict !== 'niet') : main;
     if (compact && !list.length && !res?.error) return null;
-    const field = compact ? null : h('input', { attrs: { type: 'text', value: ui.versionDrafts[repo] ?? version, placeholder: 'jouw versie, bijv. 1.2.3', 'aria-label': `Jouw versie van ${repo}`, autocomplete: 'off', maxlength: 30 }, on: { input: (e) => { ui.versionDrafts[repo] = e.target.value; }, change: (e) => {
+    // Zolang je typt geldt het oordeel nog voor de bewaarde versie: dan staat er geen oordeel bij de nieuwe invoer.
+    const pending = !compact && ui.versionDrafts[repo] !== undefined && ui.versionDrafts[repo].trim() !== version;
+    const commit = (e) => {
+      if (ui.versionDrafts[repo] === undefined || ui.rendering) return;
       delete ui.versionDrafts[repo];
       const v = e.target.value.trim();
       if (v && !/^v?\d{1,6}(?:\.\d{1,6}){2,3}$/.test(v)) {
@@ -194,14 +203,25 @@ function advisorySection({ compact = false } = {}) {
       }
       delete ui.versionErrors[repo];
       store.update((s) => { if (v) s.versions[repo] = v; else delete s.versions[repo]; });
-    } } });
+    };
+    const field = compact ? null : h('input', { attrs: { type: 'text', value: ui.versionDrafts[repo] ?? version, placeholder: 'jouw versie, bijv. 1.2.3', 'aria-label': `Jouw versie van ${repo}`, autocomplete: 'off', maxlength: 30 }, on: {
+      input: (e) => {
+        ui.versionDrafts[repo] = e.target.value;
+        showPending(e.target.closest('.advisory'), e.target.value.trim() !== version);
+      },
+      change: commit, blur: commit, keydown: (e) => { if (e.key === 'Enter') commit(e); },
+    } });
     const status = !res ? 'Bezig met controleren…' : res.error ? `${res.advisories ? 'Niet volledig' : 'Niet'} gecontroleerd: ${res.error}` : res.partial ? res.partial : list.length ? '' : 'Geen recente melding bij deze bron. Dat betekent niet dat er geen lek is.';
     const shown = compact ? list.slice(0, 3) : list;
-    return h('article', { class: 'card compact advisory', data: { id: 'lek:' + repo } }, h('h3', { text: repo }), field, !compact && ui.versionErrors[repo] ? h('p', { class: 'neg', text: ui.versionErrors[repo] }) : null, status ? h('p', { class: 'hint', text: status }) : null,
+    const card = h('article', { class: 'card compact advisory', data: { id: 'lek:' + repo } }, h('h3', { text: repo }), field,
+      compact ? null : h('p', { class: 'hint', data: { pending: '' }, text: 'Je wijzigt je versie. Het oordeel volgt zodra je op Enter drukt of het veld verlaat.' }),
+      !compact && ui.versionErrors[repo] ? h('p', { class: 'neg', data: { verdict: '' }, text: ui.versionErrors[repo] }) : null, status ? h('p', { class: 'hint', text: status }) : null,
       shown.length ? h('ul', { class: 'plain' }, ...shown.map(advisoryRow)) : null,
       list.length > shown.length ? h('p', {}, h('a', { text: `Nog ${list.length - shown.length} onder Volgen`, attrs: { href: '#/volgen' } })) : null,
       !compact && older.length ? h('details', { attrs: { open: ui.open.has('lek:' + repo) }, on: { toggle: (e) => { e.target.open ? ui.open.add('lek:' + repo) : ui.open.delete('lek:' + repo); } } },
         h('summary', { text: `Oudere meldingen (${older.length})` }), h('ul', { class: 'plain' }, ...older.map(advisoryRow))) : null);
+    showPending(card, pending);
+    return card;
   }).filter(Boolean);
   return section('Veiligheidsmeldingen', blocks, compact ? null : 'Bekende lekken in wat je volgt: wat jouw versie raakt en verder recente meldingen; oudere kun je uitklappen. Je versie wordt alleen in deze browser vergeleken en niet verstuurd.');
 }
@@ -529,7 +549,9 @@ function render() {
   const sig = focusSignature();
   const view = $('view');
   const scroll = window.scrollY;
-  view.replaceChildren(VIEWS[route()]());
+  // Het wegvallen van een veld met de focus telt niet als verlaten: dan zou halve invoer worden bewaard.
+  ui.rendering = true;
+  try { view.replaceChildren(VIEWS[route()]()); } finally { ui.rendering = false; }
   window.scrollTo(0, scroll);
   restoreFocus(sig);  // focus naar het hoofdgebied gaat alleen bij navigatie tussen tabbladen (zie init), niet bij elke wijziging
 }

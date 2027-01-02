@@ -124,3 +124,21 @@ test('ook een bereik na het tiende, of ver achterin een lange tekst, telt mee in
   const [n] = parseNode({ 1: { vulnerable: long, patched: '^2.9.0' } });
   assert.equal(verdict(n, '2.8.0'), 'geraakt');
 });
+
+test('losse reeksen achter elkaar: elke reeks telt; is de tekst op meer manieren te lezen, dan onbekend', () => {
+  const two = '>= 1.0.0, < 1.5.0, >= 2.0.0, < 2.3.0';
+  for (const [v, want] of [['0.9.0', false], ['1.2.0', true], ['1.5.0', false], ['1.7.0', false], ['2.1.0', true], ['2.3.0', false]]) assert.equal(inRange(v, two), want, `${v} / ${two}`);
+  for (const [v, r, want] of [
+    ['2.1.0', '>= 2.0.0, < 2.3.0, >= 1.0.0, < 1.5.0', true], ['1.2.0', '< 1.5.0, >= 2.0.0, < 2.3.0', true], ['1.7.0', '< 1.5.0, >= 2.0.0', false], ['2.4.0', '< 1.5.0, >= 2.0.0', true],
+    ['1.2.3', '= 1.2.3, = 1.2.4', true], ['1.2.5', '= 1.2.3, = 1.2.4', false], ['24.1.0', '22.x, 24.x', true], ['23.1.0', '22.x, 24.x', false],
+    ['3.0.0', '< 2.9.0, >= 2.0.0', false], ['2.1.0', '< 2.9.0, >= 2.0.0', true], ['9.0.0', '>= 8.0.0, <= 8.x', false],
+    ['1.5.0', '>= 1.0.0, < 3.0.0, >= 2.0.0', null], ['2.5.0', '>= 1.0.0, < 3.0.0, >= 2.0.0', true], ['1.7.0', '>= 2.0.0, < 1.5.0', null],
+  ]) assert.equal(inRange(v, r), want, `${v} / ${r}`);
+  const [a] = parseGitHub('caddyserver/caddy', [gh({ vulnerabilities: [{ vulnerable_version_range: two }] })]);
+  assert.deepEqual(relevant([a], '2.1.0', NOW).map((x) => x.verdict), ['geraakt']);
+});
+
+test('Node 0.x: de oplossing van 0.10 zegt niets over 0.12', () => {
+  const [n] = parseNode({ 1: { vulnerable: '0.10.x || 0.12.x', patched: '^0.10.42 || ^0.12.10' } });
+  for (const [v, want] of [['0.12.5', 'geraakt'], ['0.12.10', 'niet'], ['0.10.41', 'geraakt'], ['0.10.42', 'niet']]) assert.equal(verdict(n, v), want, v);
+});
