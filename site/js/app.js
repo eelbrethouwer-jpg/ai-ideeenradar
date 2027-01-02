@@ -161,8 +161,19 @@ function loadAdvisories() {
   checkAdvisories(follows).catch(() => follows.map((repo) => ({ repo, error: 'Controle mislukt.' }))).then((result) => {
     if (key !== ui.advisoryKey) return;
     Object.assign(ui, { advisories: result, advisoryBusy: false, advisoryDue: nextCheck(result) });
-    scheduleRender();
+    renderAdvisories();
   });
+}
+
+/** Vernieuwt na een antwoord alleen het blok met meldingen, en alleen waar het staat: de rest van de pagina kan half ingevulde velden hebben. */
+const advisorySlot = (options) => h('div', { attrs: { id: 'meldingen' } }, advisorySection(options));
+function renderAdvisories() {
+  const old = $('meldingen');
+  if (!old) return;
+  const sig = focusSignature();
+  ui.rendering = true;
+  try { old.replaceWith(advisorySlot({ compact: route() === 'vandaag' })); } finally { ui.rendering = false; }
+  if (document.activeElement === document.body) restoreFocus(sig);  // alleen als het veld met de focus in dit blok stond
 }
 
 const VERDICTS = { geraakt: 'Jouw versie valt binnen de getroffen versies.', niet: 'Jouw versie valt buiten het genoemde bereik; controleer dit bij de bron.', onbekend: 'Controleer je versie.' };
@@ -237,7 +248,7 @@ function viewVandaag() {
   const parts = [
     h('h1', { text: 'Vandaag' }), h('p', { class: 'lead', text: `${greeting}. Een korte selectie, geen eindeloze feed.` }),
     data.items.length === 0 ? h('p', { class: 'empty', text: 'Er zijn nog geen ontdekkingen om te tonen.' }) : null,
-    advisorySection({ compact: true }),
+    advisorySlot({ compact: true }),
     section('Was het de moeite waard?', Object.entries(st.backlog).filter(([, x]) => usageDue(x, nowIso())).map(([id, x]) => h('article', { class: 'card compact', data: { id } }, h('h3', {}, x.snapshot.url ? link(x.snapshot.title || id, x.snapshot.url) : h('span', { text: x.snapshot.title || id })), usageQuestion(id, x)))),
     section('Top 5 voor jou', cards(b.top), 'Geordend op de openbare score plus jouw profiel en feedback. Tik op de score voor de uitleg.'),
     section('Nieuw sinds je laatste bezoek', b.nieuw.filter((r) => !b.top.includes(r)).map((r) => card(r, { compact: true }))),
@@ -465,8 +476,8 @@ function viewVolgen() {
     h('form', { class: 'row', on: { submit: (e) => { e.preventDefault(); add(); } } }, input, h('button', { class: 'btn', text: 'Volgen', attrs: { type: 'submit' } })),
     h('p', { class: 'hint', text: 'Voor veiligheidsmeldingen bijvoorbeeld: home-assistant/core, caddyserver/caddy of nodejs/node.' }),
     st.follows.length === 0 ? h('p', { class: 'empty', text: 'Je volgt nog geen projecten.' }) : h('ul', { class: 'follows' }, ...st.follows.map((r) => { const res = results.find((x) => x.repo === r); return h('li', {}, link(r, `https://github.com/${r}`), res ? (res.error ? h('span', { class: 'neg', text: ` ${res.error}` }) : res.none ? h('span', { class: 'hint', text: ' geen release gevonden' }) : h('span', {}, ' · ', link(`${res.tag}`, res.url), ` (${age(res.published_at)})`)) : null, ' ', h('button', { class: 'linkbtn', text: 'Stop', attrs: { type: 'button', 'aria-label': `Stop met volgen: ${r}` }, on: { click: () => { store.update((s) => { s.follows = s.follows.filter((x) => x !== r); }); ui.releases = null; } } })); })),
-    st.follows.length ? h('button', { class: 'btn', text: ui.releaseBusy ? 'Bezig…' : 'Controleer nieuwe versies', attrs: { type: 'button', disabled: ui.releaseBusy }, on: { click: async () => { ui.releaseBusy = true; render(); try { ui.releases = await checkReleases(store.get().follows); } catch { ui.releases = store.get().follows.map((repo) => ({ repo, error: 'Controle mislukt.' })); } finally { ui.releaseBusy = false; render(); } } } }) : null,
-    h('p', { class: 'hint', text: 'Daarnaast meldt de dagelijkse verzameling zelf nieuwe versies van een vaste, openbare lijst projecten (zie Vandaag).' }), advisorySection());
+    st.follows.length ? h('button', { class: 'btn', text: ui.releaseBusy ? 'Bezig…' : 'Controleer nieuwe versies', attrs: { type: 'button', disabled: ui.releaseBusy }, on: { click: async () => { ui.releaseBusy = true; render(); try { ui.releases = await checkReleases(store.get().follows); } catch { ui.releases = store.get().follows.map((repo) => ({ repo, error: 'Controle mislukt.' })); } finally { ui.releaseBusy = false; if (route() === 'volgen') render(); } } } }) : null,
+    h('p', { class: 'hint', text: 'Daarnaast meldt de dagelijkse verzameling zelf nieuwe versies van een vaste, openbare lijst projecten (zie Vandaag).' }), advisorySlot());
 }
 
 function viewInstellingen() {

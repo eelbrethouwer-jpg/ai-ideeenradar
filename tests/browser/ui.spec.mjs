@@ -320,6 +320,38 @@ await run('Veiligheidsmeldingen: komt het antwoord binnen terwijl je typt, dan b
   await context.close();
 });
 
+await run('Een laat antwoord wist niets wat je op een ander tabblad of in een keuzelijst op Vandaag invult; ook niet bij de controle op nieuwe versies', async () => {
+  const { page, context } = await open({ width: 390, height: 844 });
+  const held = [];
+  await page.route('https://api.github.com/**', async (r) => {
+    await new Promise((ok) => { held.push(ok); });
+    const advisories = r.request().url().includes('security-advisories');
+    return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(advisories ? [{ ghsa_id: 'GHSA-test-laat-test', html_url: 'https://github.com/test/onderdeel/security/advisories/GHSA-test-laat-test', summary: 'TEST-laat lek', state: 'published', published_at: new Date().toISOString(), vulnerabilities: [] }] : { tag_name: 'v9.9', published_at: new Date().toISOString(), html_url: 'https://github.com/test/onderdeel/releases/tag/v9.9' }) });
+  });
+  const answer = async () => { const done = page.waitForResponse('https://api.github.com/**'); while (!held.length) await page.waitForTimeout(20); held.shift()(); await done; await page.waitForTimeout(100); };
+  await go(page, 'volgen');
+  await page.fill('#volg-repo', 'test/onderdeel'); await page.getByRole('button', { name: 'Volgen', exact: true }).click();
+  await page.getByRole('button', { name: 'Controleer nieuwe versies' }).click();
+  await go(page, 'instellingen');
+  const name = page.getByLabel('Naam nieuwe categorie'); const words = page.getByLabel('Trefwoorden nieuwe categorie');
+  await name.fill('Tuin'); await words.fill('gras, heg');
+  await answer(); await answer();  // veiligheidsmeldingen en nieuwe versies
+  assert.deepEqual([await name.inputValue(), await words.inputValue()], ['Tuin', 'gras, heg'], 'ingevulde tekst onder Instellingen blijft staan');
+  assert.ok(await words.evaluate((el) => el === document.activeElement), 'de focus blijft in het veld');
+  await go(page, 'volgen');
+  await page.locator('.advisory').getByRole('link', { name: 'TEST-laat lek' }).waitFor();
+  await page.locator('.follows a:has-text("v9.9")').waitFor();
+  // Op Vandaag zelf: alleen het blok met meldingen wordt vervangen.
+  await page.evaluate(() => localStorage.removeItem('ideeenradar.advisories.v1'));
+  await go(page, 'vandaag'); await page.reload();
+  const view = page.locator('#view'); await view.getByRole('heading', { name: 'Top 5 voor jou' }).waitFor();
+  const mark = () => view.locator('section[aria-label="Top 5 voor jou"]').evaluate((el) => { const was = el.dataset.zelfde; el.dataset.zelfde = '1'; return was; });
+  await mark(); await answer();
+  await view.getByRole('link', { name: 'TEST-laat lek' }).waitFor();
+  assert.equal(await mark(), '1', 'de rest van Vandaag is niet opnieuw opgebouwd');
+  await context.close();
+});
+
 await run('Veiligheidsmeldingen: na zes uur opnieuw gecontroleerd; oudere melding uitklapbaar onder Volgen', async () => {
   const { page, context } = await open({ width: 390, height: 844 });
   let calls = 0;
